@@ -1,0 +1,162 @@
+<UserControl x:Class="AIShield.UI.Views.ScanView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel>
+    <TextBlock Text="Antivirus Scan" Style="{StaticResource PageTitle}" Margin="0,0,0,14" />
+
+    <!-- STATE 1: Ready / Choose Scan Type -->
+    <Border Margin="0,0,0,14">
+      <Border.Style>
+        <Style TargetType="Border" BasedOn="{StaticResource Card}">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding ScanState}" Value="Ready">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <StackPanel>
+        <TextBlock Text="Choose a Scan Mode" Style="{StaticResource CardTitle}" Margin="0,0,0,12" />
+        <WrapPanel Margin="0,0,0,14">
+          <Button Content="Quick Scan" Command="{Binding StartQuickScanCommand}" Style="{StaticResource GreenBtn}" Margin="0,0,8,8" />
+          <Button Content="Smart Incremental Scan" Command="{Binding StartSmartIncrementalScanCommand}" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,8" />
+          <Button Content="Full PC Scan" Command="{Binding StartFullScanCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,8" />
+          <Button Content="Downloads Scan" Command="{Binding StartDownloadsScanCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,10,8" />
+          <Button Content="Startup Locations" Command="{Binding StartStartupScanCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,10,8" />
+          <Button Content="USB / External Drives" Command="{Binding StartUsbScanCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,10,8" />
+          <Button Content="Microsoft Defender Scan" Command="{Binding RunDefenderScanCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,8" />
+          <Button Content="Boot-Time / Offline Scan" Command="{Binding RunOfflineBootScanCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,8" />
+          <Button Content="Open Quarantine" Command="{Binding OpenQuarantineTabCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,0,8" />
+        </WrapPanel>
+        <TextBlock Text="{Binding OfflineScanStatusText}" Style="{StaticResource Muted}" Margin="0,0,0,8" TextWrapping="Wrap" />
+        <TextBlock Text="Custom File or Folder Scan" Style="{StaticResource Muted}" Margin="0,4,0,6" />
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Scan Target" Command="{Binding StartCustomScanCommand}" Style="{StaticResource PrimaryBtn}" Margin="8,0,0,0" />
+          <Button DockPanel.Dock="Right" Content="Browse File..." Click="OnBrowseFile" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" />
+          <Button DockPanel.Dock="Right" Content="Browse Folder..." Click="OnBrowseFolder" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" />
+          <TextBox Text="{Binding CustomScanPath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Custom scan path" />
+        </DockPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- STATE 2: Circular Neon Green & Blue Scan Progress Ring -->
+    <Border Margin="0,0,0,14" Padding="26">
+      <Border.Style>
+        <Style TargetType="Border" BasedOn="{StaticResource Card}">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding ScanState}" Value="Scanning">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <StackPanel HorizontalAlignment="Center">
+        <Grid Width="196" Height="196" Margin="0,0,0,16">
+          <Ellipse Width="180" Height="180" Stroke="#123154" StrokeThickness="10" />
+          <Ellipse Width="180" Height="180" StrokeThickness="10" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                   StrokeDashArray="{Binding ScanPercent, Converter={StaticResource ProgressToArcDash}}"
+                   RenderTransformOrigin="0.5,0.5">
+            <Ellipse.Stroke>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#48E329" Offset="0" />
+                <GradientStop Color="#0788F5" Offset="1" />
+              </LinearGradientBrush>
+            </Ellipse.Stroke>
+            <Ellipse.RenderTransform>
+              <RotateTransform Angle="-90" />
+            </Ellipse.RenderTransform>
+          </Ellipse>
+          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+            <TextBlock Text="{Binding ScanPercent, StringFormat={}{0:0}%}" FontSize="34" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding ScanStageText}" FontSize="11.5" Foreground="#48E329" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="140" TextWrapping="Wrap" />
+          </StackPanel>
+        </Grid>
+
+        <TextBlock Text="{Binding ScanStatusLine}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" Margin="0,0,0,6" />
+        <TextBlock Text="{Binding ScanCurrentFile}" Style="{StaticResource Muted}" HorizontalAlignment="Center" MaxWidth="760" TextTrimming="CharacterEllipsis" Margin="0,0,0,14" />
+
+        <UniformGrid Columns="6" Width="710" Margin="0,0,0,14">
+          <StackPanel><TextBlock Text="{Binding ScanFilesScanned}" FontSize="18" FontWeight="Bold" Foreground="#0788F5" HorizontalAlignment="Center" /><TextBlock Text="Scanned" Style="{StaticResource Muted}" HorizontalAlignment="Center" /></StackPanel>
+          <StackPanel><TextBlock Text="{Binding ScanCacheHits}" FontSize="18" FontWeight="Bold" Foreground="#48E329" HorizontalAlignment="Center" /><TextBlock Text="Cached" Style="{StaticResource Muted}" HorizontalAlignment="Center" /></StackPanel>
+          <StackPanel><TextBlock Text="{Binding ScanThreatsFound}" FontSize="18" FontWeight="Bold" Foreground="#FF505A" HorizontalAlignment="Center" /><TextBlock Text="Threats" Style="{StaticResource Muted}" HorizontalAlignment="Center" /></StackPanel>
+          <StackPanel><TextBlock Text="{Binding ScanFilesSkipped}" FontSize="18" FontWeight="Bold" Foreground="#FFB547" HorizontalAlignment="Center" /><TextBlock Text="Skipped" Style="{StaticResource Muted}" HorizontalAlignment="Center" /></StackPanel>
+          <StackPanel><TextBlock Text="{Binding ScanFilesPerSecond, StringFormat={}{0:0.#}/s}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" /><TextBlock Text="Speed" Style="{StaticResource Muted}" HorizontalAlignment="Center" /></StackPanel>
+          <StackPanel><TextBlock Text="{Binding ScanElapsedText}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" /><TextBlock Text="Elapsed" Style="{StaticResource Muted}" HorizontalAlignment="Center" /></StackPanel>
+        </UniformGrid>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+          <Button Content="Pause / Resume" Command="{Binding TogglePauseScanCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,10,0" />
+          <Button Content="Stop Scan" Command="{Binding StopScanCommand}" Style="{StaticResource DangerBtn}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- STATE 3: Scan Completed Cleanly -->
+    <Border Margin="0,0,0,14" Padding="28" BorderBrush="#48E329" BorderThickness="1.5">
+      <Border.Style>
+        <Style TargetType="Border" BasedOn="{StaticResource Card}">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding ScanState}" Value="CompletedClean">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <StackPanel HorizontalAlignment="Center">
+        <Border Width="76" Height="76" CornerRadius="38" Background="#143A26" BorderBrush="#48E329" BorderThickness="2.5" Margin="0,0,0,14">
+          <TextBlock Text="✓" FontSize="40" FontWeight="Bold" Foreground="#48E329" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <TextBlock Text="Scan Completed Successfully" FontSize="24" FontWeight="Bold" Foreground="#48E329" HorizontalAlignment="Center" />
+        <TextBlock Text="No threats were detected in the scanned locations." Style="{StaticResource Muted}" FontSize="13.5" HorizontalAlignment="Center" Margin="0,6,0,18" />
+        <UniformGrid Columns="4" Width="560" Margin="0,0,0,20">
+          <StackPanel><TextBlock Text="{Binding ScanFilesScanned}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" /><TextBlock Text="Files scanned" Style="{StaticResource Muted}" HorizontalAlignment="Center" /></StackPanel>
+          <StackPanel><TextBlock Text="{Binding ScanThreatsFound}" FontSize="22" FontWeight="Bold" Foreground="#48E329" HorizontalAlignment="Center" /><TextBlock Text="Threats" Style="{StaticResource Muted}" HorizontalAlignment="Center" /></StackPanel>
+          <StackPanel><TextBlock Text="{Binding ScanFilesSkipped}" FontSize="22" FontWeight="Bold" Foreground="#FFB547" HorizontalAlignment="Center" /><TextBlock Text="Skipped" Style="{StaticResource Muted}" HorizontalAlignment="Center" /></StackPanel>
+          <StackPanel><TextBlock Text="{Binding ScanElapsedText}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" /><TextBlock Text="Time elapsed" Style="{StaticResource Muted}" HorizontalAlignment="Center" /></StackPanel>
+        </UniformGrid>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+          <Button Content="OK" Command="{Binding ResetScanViewCommand}" Style="{StaticResource GreenBtn}" Margin="0,0,10,0" />
+          <Button Content="View Report" Command="{Binding OpenReportsFromScanCommand}" Style="{StaticResource PrimaryBtn}" Margin="0,0,10,0" />
+          <Button Content="Scan Again" Command="{Binding ScanAgainCommand}" Style="{StaticResource SecondaryBtn}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- STATE 4: Scan Completed With Threats -->
+    <Border Margin="0,0,0,14" BorderBrush="#FF505A" BorderThickness="1.5">
+      <Border.Style>
+        <Style TargetType="Border" BasedOn="{StaticResource Card}">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding ScanState}" Value="CompletedThreats">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <StackPanel>
+        <TextBlock Text="Security Attention Required — Threats Detected" FontSize="20" FontWeight="Bold" Foreground="#FF505A" Margin="0,0,0,6" />
+        <TextBlock Text="Review the detected items below and quarantine confirmed threats safely." Style="{StaticResource Muted}" Margin="0,0,0,12" />
+        <WrapPanel Margin="0,0,0,10">
+          <Button Content="Quarantine Selected" Command="{Binding QuarantineSelectedFindingCommand}" Style="{StaticResource DangerBtn}" Margin="0,0,10,0" />
+          <Button Content="Scan Again" Command="{Binding ScanAgainCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,10,0" />
+          <Button Content="OK" Command="{Binding ResetScanViewCommand}" Style="{StaticResource PrimaryBtn}" />
+        </WrapPanel>
+        <DataGrid ItemsSource="{Binding ScanFindings}" SelectedItem="{Binding SelectedFinding}" MinHeight="180" MaxHeight="280">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="File" Binding="{Binding FileName}" Width="180" />
+            <DataGridTextColumn Header="Verdict" Binding="{Binding Verdict}" Width="125" />
+            <DataGridTextColumn Header="Engine" Binding="{Binding PrimaryEngine}" Width="120" />
+            <DataGridTextColumn Header="Threat" Binding="{Binding ThreatName}" Width="200" />
+            <DataGridTextColumn Header="Score" Binding="{Binding Confidence, StringFormat={}{0:P0}}" Width="65" />
+            <DataGridTextColumn Header="Status" Binding="{Binding RemediationStatus}" Width="90" />
+            <DataGridTextColumn Header="Action" Binding="{Binding RecommendedAction}" Width="*" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

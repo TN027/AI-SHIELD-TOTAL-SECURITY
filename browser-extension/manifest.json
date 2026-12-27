@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "AI Shield Ad Blocker & Anti-Phishing",
+  "version": "1.1.0",
+  "description": "100% local, zero-API ad blocking, cosmetic filtering, tracker blocking, anti-phishing warnings, and parental domain rules for AI Shield Total Security. Made in India.",
+  "permissions": ["declarativeNetRequest", "storage", "tabs"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["cosmetic.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "AI Shield Ad Blocker"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "aishield_local_rules",
+        "enabled": true,
+        "path": "rules_local.json"
+      }
+    ]
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["blocked.html"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "local-web-protection@aishield.local",
+      "strict_min_version": "115.0"
+    }
+  }
+}

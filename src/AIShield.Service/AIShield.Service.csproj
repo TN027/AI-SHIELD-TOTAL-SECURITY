@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Platforms>AnyCPU;x64</Platforms>
+    <RootNamespace>AIShield.Service</RootNamespace>
+    <AssemblyName>AIShield.Service</AssemblyName>
+    <ApplicationIcon>..\..\assets\aishield.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AIShield.Core\AIShield.Core.csproj" />
+    <ProjectReference Include="..\AIShield.Infrastructure\AIShield.Infrastructure.csproj" />
+    <ProjectReference Include="..\AIShield.Quarantine\AIShield.Quarantine.csproj" />
+    <ProjectReference Include="..\AIShield.Security\AIShield.Security.csproj" />
+    <ProjectReference Include="..\AIShield.AI\AIShield.AI.csproj" />
+    <ProjectReference Include="..\AIShield.Realtime\AIShield.Realtime.csproj" />
+    <ProjectReference Include="..\AIShield.Network\AIShield.Network.csproj" />
+    <ProjectReference Include="..\AIShield.Recovery\AIShield.Recovery.csproj" />
+    <ProjectReference Include="..\AIShield.Cleaner\AIShield.Cleaner.csproj" />
+    <ProjectReference Include="..\AIShield.Optimization\AIShield.Optimization.csproj" />
+    <ProjectReference Include="..\AIShield.Scheduler\AIShield.Scheduler.csproj" />
+    <ProjectReference Include="..\AIShield.Updates\AIShield.Updates.csproj" />
+    <ProjectReference Include="..\AIShield.Reports\AIShield.Reports.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="System.Management" />
+  </ItemGroup>
+</Project>

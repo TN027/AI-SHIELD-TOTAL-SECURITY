@@ -1,0 +1,31 @@
+AI Shield Total Security — Permissions, Privacy & License Summary
+================================================================
+
+Smarter Protection. A Safer You.
+
+Why Setup requests standard Windows UAC administrator privileges:
+1. To install AI Shield Total Security into Program Files.
+2. To register the optional AIShieldService background service for
+   scheduled scans and real-time user-mode folder monitoring.
+3. To secure the encrypted quarantine vault under ProgramData.
+
+The desktop UI (AIShieldTotalSecurity.exe) runs least-privilege (asInvoker).
+System repair commands (SFC / DISM) and Firewall changes request elevation
+explicitly and never bypass Windows UAC.
+
+Privacy, Zero External APIs & Lifetime Security:
+- Lifetime Security: All Core Features Available with no login, ads, coins,
+  API keys, cloud accounts, or subscriptions.
+- Zero external threat-analysis APIs, zero remote AI services, zero Firebase,
+  and zero default telemetry.
+- Offline antivirus scanning (Quick, Smart Incremental, Full), local static
+  heuristics, local domain/URL phishing checks, quarantine, PC cleaning, and
+  optimization work with no internet connection.
+- Only official ClamAV signature downloads (freshclam) and optional manual
+  GitHub Releases app update checks use HTTPS when enabled.
+
+Open-Source Licenses & Coexistence:
+- AI Shield Total Security coexists with Microsoft Defender, Firewall, and
+  SmartScreen and never disables built-in Windows protections.
+- ClamAV (GPL-2.0) and YARA (BSD-3-Clause) are executed out-of-process.
+- No antivirus can guarantee detection of every threat.

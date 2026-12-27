@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Dangerous Website Blocked — AI Shield Total Security</title>
+  <style>
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #061426; color: #F3F7FC; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+    .card { width: 520px; max-width: 92vw; background: #0C2543; border: 1.5px solid #FF505A; border-radius: 16px; padding: 30px; box-shadow: 0 20px 50px rgba(0,0,0,0.45); text-align: center; }
+    .brand { font-size: 13px; letter-spacing: 0.4px; color: #48E329; font-weight: 700; margin-bottom: 12px; }
+    .shield { width: 78px; height: 86px; margin: 0 auto 14px; }
+    h1 { color: #FF505A; font-size: 24px; margin: 0 0 8px; }
+    .desc { color: #A7BDD3; font-size: 13.5px; margin: 0 0 18px; }
+    .meta { text-align: left; background: #081C34; border: 1px solid #23496C; border-radius: 10px; padding: 12px 14px; font-size: 12.5px; line-height: 1.7; margin-bottom: 18px; }
+    .meta b { color: #F3F7FC; }
+    .btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    button { border: none; border-radius: 8px; padding: 9px 14px; font-weight: 600; font-size: 12.5px; cursor: pointer; }
+    .safe { background: #48E329; color: #061426; }
+    .sec { background: #16365E; color: #F3F7FC; border: 1px solid #2D5A88; }
+    #note { margin-top: 10px; font-size: 11.5px; color: #FFB547; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">AI Shield Total Security • Made in India</div>
+    <svg class="shield" viewBox="0 0 64 72" fill="none">
+      <path d="M32 3 L6 13 V34 C6 51 17 63 32 69 C47 63 58 51 58 34 V13 Z" fill="#C71E2C" stroke="#E8EFF7" stroke-width="3" />
+      <rect x="29" y="19" width="6" height="22" rx="3" fill="#FFFFFF" />
+      <circle cx="32" cy="49" r="3.8" fill="#FFFFFF" />
+    </svg>
+    <h1>Dangerous Website Blocked</h1>
+    <p class="desc">AI Shield has identified this website as a potential security threat.</p>
+    <div class="meta">
+      <div><b>Website domain:</b> <span id="dom">—</span></div>
+      <div><b>Threat category:</b> <span id="cat">—</span></div>
+      <div><b>Detection reason:</b> <span id="reason">—</span></div>
+      <div><b>Detection source:</b> AI Shield Local Protection (Zero External APIs)</div>
+      <div><b>Detection time:</b> <span id="ts">—</span></div>
+      <div><b>Action taken:</b> Blocked navigation locally</div>
+    </div>
+    <div class="btns">
+      <button class="safe" id="backBtn">Go Back to Safety</button>
+      <button class="sec" id="detailsBtn">View Threat Details</button>
+      <button class="sec" id="fpBtn">Report Possible False Positive</button>
+      <button class="sec" id="manageBtn">Manage Website Protection</button>
+    </div>
+    <div id="note">No browsing data was uploaded to any cloud service.</div>
+  </div>
+  <script>
+    const q = new URLSearchParams(location.search);
+    document.getElementById("dom").textContent = q.get("domain") || "Matched local rule";
+    document.getElementById("cat").textContent = q.get("cat") || "Blocked Website";
+    document.getElementById("reason").textContent = q.get("reason") || "Local blocklist or parental rule match.";
+    document.getElementById("ts").textContent = new Date().toLocaleString();
+    document.getElementById("backBtn").onclick = () => history.length > 1 ? history.back() : window.close();
+    document.getElementById("detailsBtn").onclick = () => document.getElementById("note").textContent = "Matched by AI Shield MV3 declarativeNetRequest rule locally without TLS interception.";
+    document.getElementById("fpBtn").onclick = () => document.getElementById("note").textContent = "To allow a trusted domain (non-parental), open the AI Shield desktop app -> Internet Security -> Allowed Websites.";
+    document.getElementById("manageBtn").onclick = () => document.getElementById("note").textContent = "Open AI Shield Total Security desktop app -> Internet Security -> AI Shield Ad Blocker.";
+  </script>
+</body>
+</html>

@@ -1,0 +1,284 @@
+name: Build, Test & Release AI Shield Total Security
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  CONFIGURATION: 'Release'
+  RUNTIME: 'win-x64'
+  SOLUTION: 'AIShieldTotalSecurity.sln'
+
+jobs:
+  build-and-test:
+    name: Build, Test & Package (Windows x64)
+    runs-on: windows-2025
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Stage 1 - Checkout complete source code
+        uses: actions/checkout@v4
+
+      - name: Stage 2 - Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Determine release version
+        id: ver
+        run: |
+          [xml]$props = Get-Content "Directory.Build.props"
+          $defaultVer = "$($props.Project.PropertyGroup.Version)".Trim()
+          $v = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF.Replace('refs/tags/v','') } else { $defaultVer }
+          "app_version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Building AI Shield Total Security v$v"
+
+      - name: Stage 3 - Restore NuGet dependencies
+        run: dotnet restore $env:SOLUTION --force-evaluate
+
+      - name: Stage 4 - Download and verify ClamAV & YARA binaries
+        run: |
+          ./installer/scripts/stage-engines.ps1 -OutputDir "installer/staged/engines" -FailOnError
+          New-Item -ItemType Directory -Path artifacts -Force | Out-Null
+          Copy-Item "installer/staged/engines/engines-manifest.json" "artifacts/engines-manifest.json" -Force
+
+      - name: Stage 5 - Validate project & browser extension files
+        run: |
+          foreach ($f in @("browser-extension/manifest.json","browser-extension/background.js","browser-extension/cosmetic.js","browser-extension/blocked.html","browser-extension/popup.html","browser-extension/popup.js")) {
+            if (-not (Test-Path $f)) { throw "Missing required extension file: $f" }
+          }
+          $m = Get-Content "browser-extension/manifest.json" -Raw | ConvertFrom-Json
+          if ($m.manifest_version -ne 3) { throw "Expected Manifest V3 in browser-extension/manifest.json" }
+          Write-Host "Extension v$($m.version) validated."
+
+      - name: Stage 6 - Compile solution in Release mode
+        run: dotnet build $env:SOLUTION -c $env:CONFIGURATION --no-restore
+
+      - name: Stage 7 - Run all automated tests
+        run: |
+          New-Item -ItemType Directory -Path artifacts/test-results -Force | Out-Null
+          dotnet test tests/AIShield.Tests/AIShield.Tests.csproj -c $env:CONFIGURATION --no-build `
+            --logger "trx;LogFileName=AIShield.Tests.trx" --results-directory artifacts/test-results
+
+      - name: Stage 8 - Check vulnerable NuGet dependencies
+        run: |
+          dotnet list $env:SOLUTION package --vulnerable --include-transitive | Tee-Object artifacts/vulnerability-report.txt
+
+      - name: Stage 9 - Publish desktop application (win-x64 self-contained)
+        run: |
+          dotnet publish src/AIShield.UI/AIShield.UI.csproj -c $env:CONFIGURATION -r $env:RUNTIME --self-contained true `
+            -p:Version=${{ steps.ver.outputs.app_version }} -o artifacts/publish/ui
+
+      - name: Stage 10 - Publish Windows background service (win-x64 self-contained)
+        run: |
+          dotnet publish src/AIShield.Service/AIShield.Service.csproj -c $env:CONFIGURATION -r $env:RUNTIME --self-contained true `
+            -p:Version=${{ steps.ver.outputs.app_version }} -o artifacts/publish/service
+
+      - name: Stage 11-12 - Build complete portable ZIP package
+        run: |
+          $stage = "artifacts/portable/AI-Shield-Total-Security-win-x64"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          Copy-Item "artifacts/publish/ui/*" $stage -Recurse -Force
+          New-Item -ItemType Directory -Path "$stage/service" -Force | Out-Null
+          Copy-Item "artifacts/publish/service/*" "$stage/service" -Recurse -Force
+          Copy-Item "browser-extension" "$stage/browser-extension" -Recurse -Force
+          Copy-Item "tools/rules" "$stage/rules" -Recurse -Force
+          Copy-Item "LICENSE","THIRD_PARTY_NOTICES.md","README.md" $stage -Force
+          @(
+            "AI Shield Total Security v${{ steps.ver.outputs.app_version }} — Portable Package (win-x64)",
+            "Developed by Ravi Patidar | Made in India | Made For India",
+            "",
+            "NOTE: The installer (AIShieldSetup.exe) is the recommended distribution method.",
+            "This portable ZIP runs on-demand scanning, Cleaner, Storage Analyzer, and local UI",
+            "in standalone mode (%LocalAppData%\AIShield\Database\user.db). Real-time service",
+            "monitoring, hardened %ProgramData%\AIShield\Database\security.db ACLs, hosts-file",
+            "filtering, and parental session enforcement require installing AIShieldService",
+            "via AIShieldSetup.exe with standard Windows UAC elevation."
+          ) | Set-Content "$stage/README_PORTABLE.txt" -Encoding UTF8
+          Compress-Archive -Path "$stage/*" -DestinationPath "artifacts/AIShieldTotalSecurity-win-x64.zip" -Force
+
+      - name: Stage 13 - Ensure Inno Setup 6 is installed
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --yes --no-progress
+          }
+
+      - name: Stage 14 - Compile AIShieldSetup.exe
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
+            "/DAppVersion=${{ steps.ver.outputs.app_version }}" `
+            "/DPublishUiDir=..\artifacts\publish\ui" `
+            "/DPublishServiceDir=..\artifacts\publish\service" `
+            "/DStagedEnginesDir=staged\engines" `
+            "/DRequireEngines=1" `
+            "installer\AIShieldTotalSecurity.iss"
+
+      - name: Stage 15 - Optional Authenticode signing or mark UNSIGNED
+        env:
+          SIGNING_CERT_PFX_BASE64: ${{ secrets.SIGNING_CERT_PFX_BASE64 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          $exe = "installer\output\AIShieldSetup.exe"
+          if (-not (Test-Path $exe) -or (Get-Item $exe).Length -lt 1000000) { throw "AIShieldSetup.exe missing or unexpectedly small!" }
+          if (-not [string]::IsNullOrWhiteSpace($env:SIGNING_CERT_PFX_BASE64)) {
+            $pfx = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_PFX_BASE64))
+            $st = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" | Where-Object { $_.FullName -like "*\x64\signtool.exe" } | Select-Object -First 1
+            & $st.FullName sign /f $pfx /p $env:SIGNING_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $exe
+            Remove-Item $pfx -Force
+            "STATUS: SIGNED" | Set-Content "installer\output\SIGNING_STATUS.txt" -Encoding ASCII
+          } else {
+            @(
+              "STATUS: UNSIGNED",
+              "BUILD: AI Shield Total Security v${{ steps.ver.outputs.app_version }} (GitHub Actions windows-2025)",
+              "NOTE: Built without Authenticode certificate secrets. Standard Windows SmartScreen warnings apply."
+            ) | Set-Content "installer\output\SIGNING_STATUS.txt" -Encoding ASCII
+          }
+
+      - name: Stage 16-17 - Generate SHA256SUMS.txt, SBOM, and notices
+        run: |
+          Copy-Item "LICENSE" "installer\output\LICENSE" -Force
+          Copy-Item "THIRD_PARTY_NOTICES.md" "installer\output\THIRD_PARTY_NOTICES.md" -Force
+          Copy-Item "artifacts\AIShieldTotalSecurity-win-x64.zip" "installer\output\AIShieldTotalSecurity-win-x64.zip" -Force
+          $sums = @(
+            "$((Get-FileHash 'installer\output\AIShieldSetup.exe' -Algorithm SHA256).Hash.ToLowerInvariant())  AIShieldSetup.exe",
+            "$((Get-FileHash 'installer\output\AIShieldTotalSecurity-win-x64.zip' -Algorithm SHA256).Hash.ToLowerInvariant())  AIShieldTotalSecurity-win-x64.zip",
+            "$((Get-FileHash 'artifacts\publish\ui\AIShieldTotalSecurity.exe' -Algorithm SHA256).Hash.ToLowerInvariant())  AIShieldTotalSecurity.exe",
+            "$((Get-FileHash 'artifacts\publish\service\AIShield.Service.exe' -Algorithm SHA256).Hash.ToLowerInvariant())  AIShield.Service.exe"
+          )
+          $sums | Set-Content "installer\output\SHA256SUMS.txt" -Encoding ASCII
+
+          $pkgs = @(); $seen = @{}
+          Get-ChildItem -Path "src","tests" -Filter "project.assets.json" -Recurse | ForEach-Object {
+            $json = Get-Content $_.FullName -Raw | ConvertFrom-Json
+            if ($json.libraries) {
+              $json.libraries.PSObject.Properties | ForEach-Object {
+                if ($_.Value.type -eq "package" -and -not $seen.ContainsKey($_.Name)) {
+                  $seen[$_.Name] = $true
+                  $p = $_.Name -split '/', 2
+                  $pkgs += [ordered]@{ name = $p[0]; version = $p[1]; sha512 = $_.Value.sha512 }
+                }
+              }
+            }
+          }
+          $em = Get-Content "artifacts/engines-manifest.json" -Raw | ConvertFrom-Json
+          [ordered]@{
+            product = "AI Shield Total Security"
+            version = "${{ steps.ver.outputs.app_version }}"
+            author = "Ravi Patidar"
+            origin = "Made in India / Made For India"
+            externalApis = "none"
+            packagesCount = $pkgs.Count
+            nugetPackages = ($pkgs | Sort-Object name, version)
+            stagedEngines = $em
+          } | ConvertTo-Json -Depth 8 | Set-Content "artifacts/sbom.json" -Encoding UTF8
+
+          @(
+            "## AI Shield Total Security v${{ steps.ver.outputs.app_version }}",
+            "- Developed by **Ravi Patidar** | Made in India | Made For India",
+            "- Installer size: $((Get-Item 'installer\output\AIShieldSetup.exe').Length) bytes",
+            "- Portable ZIP size: $((Get-Item 'installer\output\AIShieldTotalSecurity-win-x64.zip').Length) bytes",
+            "- Checksums: see SHA256SUMS.txt"
+          ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+
+      - name: Stage 18 - Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-Shield-Total-Security-Windows-x64
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            installer/output/AIShieldSetup.exe
+            installer/output/AIShieldTotalSecurity-win-x64.zip
+            installer/output/SHA256SUMS.txt
+            installer/output/SIGNING_STATUS.txt
+            installer/output/LICENSE
+            installer/output/THIRD_PARTY_NOTICES.md
+            artifacts/test-results/
+            artifacts/vulnerability-report.txt
+            artifacts/engines-manifest.json
+            artifacts/sbom.json
+
+  publish-release:
+    name: Stage 19 - Publish GitHub Release
+    needs: build-and-test
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    runs-on: windows-2025
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: AI-Shield-Total-Security-Windows-x64
+          path: release-assets
+
+      - name: Stage flat release assets and verify completeness
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path flat-release -Force | Out-Null
+          $required = @(
+            "AIShieldSetup.exe",
+            "AIShieldTotalSecurity-win-x64.zip",
+            "SHA256SUMS.txt",
+            "SIGNING_STATUS.txt",
+            "sbom.json",
+            "LICENSE",
+            "THIRD_PARTY_NOTICES.md"
+          )
+          foreach ($name in $required) {
+            $match = Get-ChildItem -Path release-assets -Filter $name -File -Recurse | Select-Object -First 1
+            if (-not $match) { throw "Missing required release asset in downloaded artifact: $name" }
+            Copy-Item -Path $match.FullName -Destination (Join-Path "flat-release" $name) -Force
+            Write-Host "Staged $name ($((Get-Item (Join-Path 'flat-release' $name)).Length) bytes)"
+          }
+
+      - name: Publish GitHub Release (prerelease while unsigned)
+        uses: softprops/action-gh-release@v2
+        with:
+          name: AI Shield Total Security ${{ github.ref_name }}
+          prerelease: true
+          generate_release_notes: true
+          body: |
+            ## AI Shield Total Security ${{ github.ref_name }}
+            **Smarter Protection. A Safer You.**
+            Developed by **Ravi Patidar** | **Made in India** | **Made For India**
+
+            > **Preview / Unsigned Build Notice:** `SIGNING_STATUS.txt` marks this release as `UNSIGNED`. Verify `SHA256SUMS.txt` before running `AIShieldSetup.exe`.
+
+            ### Highlights
+            - **Zero External Analysis APIs** (no API keys, accounts, ads, subscriptions, or telemetry).
+            - **ClamAV 1.5.5 + FreshClam**, **YARA 4.6.0**, **Microsoft Defender**, **Real-Time Monitoring**, **Smart Incremental Scan**, **Quarantine (`.asq`)**.
+            - **Split SQLite Architecture (schema v3):** Hardened `SYSTEM`/Admin-only `%ProgramData%\AIShield\Database\security.db` & `Quarantine\` + per-user writable `%LocalAppData%\AIShield\Database\user.db` (fixes `SQLite Error 8`).
+            - **AI Shield Ad Blocker & Anti-Phishing** + MV3 browser extension (`browser-extension/` for Edge, Chrome, Brave, Firefox 115+) + reversible hosts-file domain blocking.
+            - **Family Protection & Parental Control** (PBKDF2-SHA256 PIN, 5-attempt lockout, schedules, hosts/extension sync).
+            - **PC Health Checkup**, **Advanced Cleaner (Quick/Custom)**, **Storage Analyzer & SHA-256 Duplicate Finder**, **SSD/HDD-aware Optimization**.
+
+            ### Known Limitations
+            - Local ONNX model not bundled (`cycloevan/ember-model` requires 2,568-feature EMBER2024 parity; AI Detection reports **Unavailable** honestly alongside static PE heuristics).
+            - Browser extension requires manual load (`Developer mode -> Load unpacked`).
+            - Unsigned EXE triggers standard Windows SmartScreen warnings.
+          files: |
+            flat-release/AIShieldSetup.exe
+            flat-release/AIShieldTotalSecurity-win-x64.zip
+            flat-release/SHA256SUMS.txt
+            flat-release/SIGNING_STATUS.txt
+            flat-release/sbom.json
+            flat-release/LICENSE
+            flat-release/THIRD_PARTY_NOTICES.md

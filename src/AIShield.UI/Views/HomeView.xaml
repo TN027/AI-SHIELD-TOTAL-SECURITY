@@ -1,0 +1,186 @@
+<UserControl x:Class="AIShield.UI.Views.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:AIShield.UI.Controls">
+  <StackPanel>
+    <!-- Top Row: Protection Shield Banner + Virus Database Update Card -->
+    <Grid Margin="0,0,0,14">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="2.1*" />
+        <ColumnDefinition Width="14" />
+        <ColumnDefinition Width="1*" />
+      </Grid.ColumnDefinitions>
+
+      <Border Grid.Column="0" Style="{StaticResource Card}" Padding="18"
+              BorderBrush="{Binding OverallState, Converter={StaticResource HealthBrush}}" BorderThickness="1.5">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="148" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+
+          <controls:DynamicShieldControl Grid.Column="0" ShieldState="{Binding ShieldState}" ReducedMotion="{Binding Settings.ReducedMotionEnabled}"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
+            <TextBlock Text="{Binding HealthHeadline}" FontSize="23" FontWeight="Bold"
+                       Foreground="{Binding OverallState, Converter={StaticResource HealthBrush}}" />
+            <TextBlock Text="{Binding HealthSubline}" Style="{StaticResource Muted}" FontSize="12.5" Margin="0,5,0,5" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding LastScanText, StringFormat=Last Scan: {0}}" Foreground="{DynamicResource TextSecondary}" FontSize="11.5" Margin="0,0,0,12" />
+            <WrapPanel>
+              <Button Content="Quick Scan" Command="{Binding StartQuickScanCommand}" Style="{StaticResource GreenBtn}" Margin="0,0,8,6" />
+              <Button Content="Full System Scan" Command="{Binding StartFullScanCommand}" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,6" />
+              <Button Content="PC Health Checkup" Command="{Binding RunPcHealthCheckupCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,0,6" />
+            </WrapPanel>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="2" Style="{StaticResource Card}" Padding="16">
+        <StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+            <Path Data="M12,2 A10,10 0 1,0 12,22 A10,10 0 1,0 12,2 M2,12 L22,12 M12,2 C15,7 15,17 12,22 M12,2 C9,7 9,17 12,22"
+                  Stroke="#0788F5" StrokeThickness="1.7" Width="18" Height="18" Stretch="Uniform" Margin="0,0,8,0" />
+            <TextBlock Text="Virus Database" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock Text="{Binding DbStatusText}" FontSize="16" FontWeight="Bold" Foreground="#48E329" Margin="0,0,0,4" />
+          <TextBlock Text="{Binding DbVersionText, StringFormat=Version: {0}}" Style="{StaticResource Muted}" />
+          <TextBlock Text="{Binding DbLastUpdatedText, StringFormat=Updated: {0}}" Style="{StaticResource Muted}" Margin="0,2,0,0" />
+          <TextBlock Text="{Binding DbNextUpdateText, StringFormat=Next check: {0}}" Style="{StaticResource Muted}" Margin="0,2,0,10" />
+          <Button Content="Update Database" Command="{Binding CheckDefinitionUpdatesCommand}" Style="{StaticResource PrimaryBtn}" HorizontalAlignment="Stretch" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Six Exact Dashboard Cards -->
+    <UniformGrid Columns="3" Margin="0,0,0,14">
+      <Button Style="{StaticResource FeatureCardBtn}" Click="OnCardClick" Tag="Scan" Margin="0,0,8,10">
+        <StackPanel>
+          <DockPanel Margin="0,0,0,8">
+            <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="9" Background="#123862">
+              <Path Data="M13,2 L4,14 H11 L10,22 L20,9 H13 Z" Fill="#0788F5" Width="20" Height="20" Stretch="Uniform" />
+            </Border>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding RealtimeCardStatus}" FontSize="11" FontWeight="SemiBold" Foreground="#48E329" VerticalAlignment="Top" />
+          </DockPanel>
+          <TextBlock Text="Antivirus &amp; Malware Protection" Style="{StaticResource CardTitle}" TextWrapping="Wrap" />
+          <TextBlock Text="Quick, Full, Incremental, USB &amp; Offline scans." Style="{StaticResource Muted}" Margin="0,3,0,0" />
+        </StackPanel>
+      </Button>
+
+      <Button Style="{StaticResource FeatureCardBtn}" Click="OnCardClick" Tag="Protection" Margin="4,0,4,10">
+        <StackPanel>
+          <DockPanel Margin="0,0,0,8">
+            <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="9" Background="#251C4D">
+              <Path Data="M7,7 H17 V17 H7 Z M9,2 V5 M15,2 V5 M9,19 V22 M15,19 V22 M2,9 H5 M2,15 H5 M19,9 H22 M19,15 H22"
+                    Stroke="#9B6BFF" StrokeThickness="1.8" Width="20" Height="20" Stretch="Uniform" />
+            </Border>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding AiCardStatus}" FontSize="11" FontWeight="SemiBold" Foreground="#9B6BFF" VerticalAlignment="Top" />
+          </DockPanel>
+          <TextBlock Text="AI &amp; Advanced Security" Style="{StaticResource CardTitle}" TextWrapping="Wrap" />
+          <TextBlock Text="DNA-style heuristics, AI, ransomware &amp; exploit checks." Style="{StaticResource Muted}" Margin="0,3,0,0" />
+        </StackPanel>
+      </Button>
+
+      <Button Style="{StaticResource FeatureCardBtn}" Click="OnCardClick" Tag="InternetSecurity" Margin="8,0,0,10">
+        <StackPanel>
+          <DockPanel Margin="0,0,0,8">
+            <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="9" Background="#3B2717">
+              <Path Data="M4,5 H20 V19 H4 Z M4,10 H20 M4,15 H20 M10,5 V10 M15,10 V15 M9,15 V19"
+                    Stroke="#FF9436" StrokeThickness="1.8" Width="20" Height="20" Stretch="Uniform" />
+            </Border>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding FirewallCardStatus}" FontSize="11" FontWeight="SemiBold" Foreground="#48E329" VerticalAlignment="Top" />
+          </DockPanel>
+          <TextBlock Text="Internet &amp; Firewall Security" Style="{StaticResource CardTitle}" TextWrapping="Wrap" />
+          <TextBlock Text="Windows Firewall profiles &amp; offline URL checks." Style="{StaticResource Muted}" Margin="0,3,0,0" />
+        </StackPanel>
+      </Button>
+
+      <Button Style="{StaticResource FeatureCardBtn}" Click="OnCardClick" Tag="Privacy" Margin="0,0,8,0">
+        <StackPanel>
+          <DockPanel Margin="0,0,0,8">
+            <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="9" Background="#123862">
+              <Path Data="M12,2 L4,5 V11 C4,16 7.4,20.7 12,22 C16.6,20.7 20,16 20,11 V5 Z" Stroke="#0788F5" StrokeThickness="1.8" Width="20" Height="20" Stretch="Uniform" />
+            </Border>
+            <TextBlock DockPanel.Dock="Right" Text="Local Only" FontSize="11" FontWeight="SemiBold" Foreground="#48E329" VerticalAlignment="Top" />
+          </DockPanel>
+          <TextBlock Text="Privacy &amp; Data Protection" Style="{StaticResource CardTitle}" TextWrapping="Wrap" />
+          <TextBlock Text="Windows privacy checks, export &amp; history control." Style="{StaticResource Muted}" Margin="0,3,0,0" />
+        </StackPanel>
+      </Button>
+
+      <Button Style="{StaticResource FeatureCardBtn}" Click="OnCardClick" Tag="FamilyProtection" Margin="4,0,4,0">
+        <StackPanel>
+          <DockPanel Margin="0,0,0,8">
+            <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="9" Background="#143A26">
+              <Path Data="M12,12 A4,4 0 1,0 12,4 A4,4 0 1,0 12,12 M4,20 C4,16 8,14 12,14 C16,14 20,16 20,20"
+                    Stroke="#48E329" StrokeThickness="1.8" Width="20" Height="20" Stretch="Uniform" />
+            </Border>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding FamilyCardStatus}" FontSize="11" FontWeight="SemiBold" Foreground="#FFB547" VerticalAlignment="Top" />
+          </DockPanel>
+          <TextBlock Text="Family Protection" Style="{StaticResource CardTitle}" TextWrapping="Wrap" />
+          <TextBlock Text="Parental PIN, schedules, web &amp; app controls." Style="{StaticResource Muted}" Margin="0,3,0,0" />
+        </StackPanel>
+      </Button>
+
+      <Button Style="{StaticResource FeatureCardBtn}" Click="OnCardClick" Tag="Tools" Margin="8,0,0,0">
+        <StackPanel>
+          <DockPanel Margin="0,0,0,8">
+            <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="9" Background="#123862">
+              <Path Data="M4,18 L9,12 L13,15 L20,7" Stroke="#48E329" StrokeThickness="2" StrokeStartLineCap="Round" Width="20" Height="20" Stretch="Uniform" />
+            </Border>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding HealthScoreText}" FontSize="11" FontWeight="SemiBold" Foreground="#0788F5" VerticalAlignment="Top" />
+          </DockPanel>
+          <TextBlock Text="PC Health &amp; Performance" Style="{StaticResource CardTitle}" TextWrapping="Wrap" />
+          <TextBlock Text="Health Checkup, Cleaner, Startup &amp; Power tools." Style="{StaticResource Muted}" Margin="0,3,0,0" />
+        </StackPanel>
+      </Button>
+    </UniformGrid>
+
+    <!-- Bottom Row: Security Summary + Recent Activity -->
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="1*" />
+        <ColumnDefinition Width="14" />
+        <ColumnDefinition Width="1.6*" />
+      </Grid.ColumnDefinitions>
+
+      <Border Grid.Column="0" Style="{StaticResource Card}">
+        <StackPanel>
+          <TextBlock Text="Security Summary" Style="{StaticResource CardTitle}" Margin="0,0,0,10" />
+          <UniformGrid Columns="2">
+            <StackPanel Margin="0,0,8,10">
+              <TextBlock Text="{Binding TotalScansCount}" FontSize="24" FontWeight="Bold" Foreground="#0788F5" />
+              <TextBlock Text="Total scans" Style="{StaticResource Muted}" />
+            </StackPanel>
+            <StackPanel Margin="8,0,0,10">
+              <TextBlock Text="{Binding TotalThreatsCount}" FontSize="24" FontWeight="Bold" Foreground="#FF505A" />
+              <TextBlock Text="Threats detected" Style="{StaticResource Muted}" />
+            </StackPanel>
+            <StackPanel Margin="0,0,8,0">
+              <TextBlock Text="{Binding QuarantinedCount}" FontSize="24" FontWeight="Bold" Foreground="#FFB547" />
+              <TextBlock Text="Quarantined / blocked" Style="{StaticResource Muted}" />
+            </StackPanel>
+            <StackPanel Margin="8,0,0,0">
+              <TextBlock Text="{Binding RepairedFilesCount}" FontSize="24" FontWeight="Bold" Foreground="#48E329" />
+              <TextBlock Text="Repaired files" Style="{StaticResource Muted}" />
+            </StackPanel>
+          </UniformGrid>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="2" Style="{StaticResource Card}">
+        <StackPanel>
+          <TextBlock Text="Recent Activity" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+          <DataGrid ItemsSource="{Binding RecentActivities}" MaxHeight="180">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Time" Binding="{Binding TimestampUtc, StringFormat={}{0:g}}" Width="120" />
+              <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="90" />
+              <DataGridTextColumn Header="Event" Binding="{Binding Title}" Width="175" />
+              <DataGridTextColumn Header="Details" Binding="{Binding Details}" Width="*" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </StackPanel>
+</UserControl>

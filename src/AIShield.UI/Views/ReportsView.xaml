@@ -1,0 +1,53 @@
+<UserControl x:Class="AIShield.UI.Views.ReportsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel>
+    <DockPanel Margin="0,0,0,14">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button Content="Export PDF" Command="{Binding ExportReportsPdfCommand}" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,0" />
+        <Button Content="Export CSV" Command="{Binding ExportReportsCsvCommand}" Style="{StaticResource SecondaryBtn}" />
+      </StackPanel>
+      <TextBlock Text="Reports &amp; Security History" Style="{StaticResource PageTitle}" />
+    </DockPanel>
+
+    <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+      <StackPanel>
+        <DockPanel Margin="0,0,0,10">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <ComboBox ItemsSource="{Binding SeverityFilters}" SelectedItem="{Binding ReportSeverityFilter}" Width="115" Margin="0,0,8,0" />
+            <Button Content="Filter" Command="{Binding ApplyReportFilterCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,0" />
+            <Button Content="Refresh" Command="{Binding RefreshReportsCommand}" Style="{StaticResource SecondaryBtn}" />
+          </StackPanel>
+          <TextBox Text="{Binding ReportSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Search reports" />
+        </DockPanel>
+        <DataGrid ItemsSource="{Binding FilteredReports}" MaxHeight="260">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Time" Binding="{Binding TimestampUtc, StringFormat={}{0:g}}" Width="130" />
+            <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="105" />
+            <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="80" />
+            <DataGridTextColumn Header="Title" Binding="{Binding Title}" Width="200" />
+            <DataGridTextColumn Header="Details" Binding="{Binding Details}" Width="*" />
+          </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Text="{Binding ReportMessage}" Style="{StaticResource Muted}" Margin="0,8,0,0" />
+      </StackPanel>
+    </Border>
+
+    <Border Style="{StaticResource Card}">
+      <StackPanel>
+        <TextBlock Text="Scan History" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+        <DataGrid ItemsSource="{Binding ScanHistory}" MaxHeight="220">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Started" Binding="{Binding StartedAtUtc, StringFormat={}{0:g}}" Width="130" />
+            <DataGridTextColumn Header="Type" Binding="{Binding ScanType}" Width="110" />
+            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="145" />
+            <DataGridTextColumn Header="Scanned" Binding="{Binding FilesScanned}" Width="80" />
+            <DataGridTextColumn Header="Threats" Binding="{Binding ThreatsDetected}" Width="75" />
+            <DataGridTextColumn Header="Skipped" Binding="{Binding FilesSkipped}" Width="75" />
+            <DataGridTextColumn Header="By" Binding="{Binding InitiatedBy}" Width="*" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

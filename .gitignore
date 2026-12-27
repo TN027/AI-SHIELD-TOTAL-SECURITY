@@ -1,0 +1,44 @@
+# .NET / Visual Studio / Rider
+**/bin/
+**/obj/
+.vs/
+.idea/
+TestResults/
+*.user
+*.suo
+*.cache
+*.trx
+*.coverage
+
+# Build outputs, packages & staged external binaries
+artifacts/
+publish/
+dist/
+installer/output/
+installer/staged/
+
+# Runtime / local data / quarantine / secrets
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.asq
+*.sgq
+*.log
+*.pfx
+*.p12
+*.snk
+*.key
+.env
+.env.*
+appsettings.local.json
+secrets.json
+
+# Large local ML models (not committed directly to Git)
+models/*.onnx
+models/*.zip
+
+# OS files
+Thumbs.db
+Desktop.ini

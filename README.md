@@ -1,0 +1,90 @@
+<p align="center">
+  <img src="assets/aishield_logo.png" alt="AI Shield Total Security Logo" width="110" />
+</p>
+
+<h1 align="center">AI Shield Total Security</h1>
+<p align="center"><b>Smarter Protection. A Safer You.</b></p>
+<p align="center">
+  Developed by <b>Ravi Patidar</b> • <b>Made in India 🇮🇳</b> • <b>Made For India</b>
+</p>
+
+<p align="center">
+  <a href="https://github.com/TN027/AI-SHIELD-TOTAL-SECURITY/actions/workflows/build-windows.yml">
+    <img src="https://github.com/TN027/AI-SHIELD-TOTAL-SECURITY/actions/workflows/build-windows.yml/badge.svg" alt="Windows Build Status" />
+  </a>
+  <a href="https://github.com/TN027/AI-SHIELD-TOTAL-SECURITY/releases">
+    <img src="https://img.shields.io/github/v/release/TN027/AI-SHIELD-TOTAL-SECURITY?include_prereleases&label=release" alt="Latest Release" />
+  </a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0788F5" alt="Windows x64" />
+  <img src="https://img.shields.io/badge/external%20APIs-zero-48E329" alt="Zero External APIs" />
+</p>
+
+---
+
+**AI Shield Total Security** is a **local-first, zero-external-API** native Windows x64 antivirus, ad blocker, anti-phishing shield, family protection, and advanced PC performance application built with **C# / .NET 10 LTS**, **WPF (MVVM)**, **SQLite**, **ClamAV 1.5.5 + FreshClam**, **YARA 4.6.0**, **Microsoft Defender integration**, **ONNX Runtime / ML.NET**, and **Inno Setup 6**.
+
+> **Honest Notice:** No antivirus guarantees detection of every threat, and domain-based filtering cannot block every first-party ad. AI Shield is independent open-source software — no government affiliation or endorsement is claimed. It coexists with Microsoft Defender, Windows Firewall, and SmartScreen.
+
+---
+
+## Download
+
+- **All Releases & Pre-releases:** [https://github.com/TN027/AI-SHIELD-TOTAL-SECURITY/releases](https://github.com/TN027/AI-SHIELD-TOTAL-SECURITY/releases)
+- **Latest Release Page:** [https://github.com/TN027/AI-SHIELD-TOTAL-SECURITY/releases/latest](https://github.com/TN027/AI-SHIELD-TOTAL-SECURITY/releases/latest)
+- **Recommended Install:** Download `AIShieldSetup.exe` and `SHA256SUMS.txt`, verify the SHA-256 hash (`Get-FileHash .\AIShieldSetup.exe -Algorithm SHA256`), check `SIGNING_STATUS.txt` (unsigned development builds trigger standard Windows SmartScreen warnings), and run Setup.
+
+---
+
+## Key Features (v1.1.0)
+
+- **Zero External Analysis APIs:** No VirusTotal API, MalwareBazaar API, cloud AI, API keys, login, registration, ads, subscriptions, coins, Firebase, or telemetry.
+- **Lifetime Security:** All core features available offline without activation or payment.
+- **Compact Centered Desktop Window:** `960 × 600` logical px (min `800 × 520`, max `85% × 85%` working area, never fullscreen), dark navy `#061426` / neon green `#48E329` / blue `#0788F5`, dynamic 5-state beveled vector shield, and **Reduced Motion** support.
+- **10-Item Sidebar:** `Home`, `Scan`, `Protection`, `Internet Security`, `Privacy`, `Family Protection`, `PC Performance`, `Reports`, `Update`, `Settings`.
+- **Antivirus & Fast Scanning:** **Quick Scan**, **Full System Scan**, **Smart Incremental Scan** (persistent SQLite cache), **Custom Scan**, **USB Scan**, **Scheduled Scan**, **Microsoft Defender**, and **Offline Scan readiness** (`Start-MpWDOScan`). Batched `clamscan --file-list` and `yara64 --scan-list`.
+- **Hardened Split-Ownership SQLite (schema v3):**
+  - Service-owned `%ProgramData%\AIShield\Database\security.db` & `Quarantine\` (`SYSTEM` and `Administrators` only via `icacls /inheritance:r`).
+  - Per-user writable `%LocalAppData%\AIShield\Database\user.db` (permanently resolves `SQLite Error 8`).
+- **AI Shield Ad Blocker & Anti-Phishing (*Internet Security*):** EasyList, EasyPrivacy, Peter Lowe's list, optional EasyList Indian Regional, real SQLite event counters, VPN warning, reversible delimited hosts-file blocking (`--cleanup-network` on uninstall), and offline anti-phishing heuristics.
+- **MV3 Browser Extension (`browser-extension/`):** Compatible with Edge, Chrome, Brave, Chromium, and Firefox 115+. Includes cosmetic element hiding, optional cookie-banner hiding, allowlist, pause, custom rules, and red-shield `Dangerous Website Blocked` page.
+- **Family Protection & Parental Control:** Salted PBKDF2-SHA256 PIN (5-attempt lockout), local Windows accounts, weekday/weekend schedules, daily limits, blocked domains & restricted app lists, temporary exceptions, and admin recovery.
+- **PC Health Checkup, Advanced Cleaner & Storage Analyzer (*PC Performance*):** Live diagnostics with transparent score formula, `Quick Clean` / `Custom Clean`, symlink-safe path guards, large-file analysis, SHA-256 Duplicate File Finder (zero auto-deletion), SSD/HDD-aware `Optimize-Volume`, reversible Startup Manager, Gaming & Battery Saver modes.
+- **Ransomware, Exploit Protection, Firewall & Quarantine:** Controlled Folder Access controls, `Set-ProcessMitigation` (DEP+ASLR), Windows Firewall profiles + duplicate-rule guard + rollback, and AES-256-GCM `.asq` quarantine with mandatory rescan before restore.
+
+---
+
+## Browser Extension Activation
+
+1. Open `edge://extensions`, `chrome://extensions`, or `brave://extensions` (or `about:debugging` in Firefox 115+).
+2. Enable **Developer mode**.
+3. Click **Load unpacked** and select `C:\Program Files\AI Shield Total Security\browser-extension` (or the `browser-extension/` folder inside the portable ZIP).
+
+---
+
+## Build From Source
+
+```powershell
+dotnet restore AIShieldTotalSecurity.sln --force-evaluate
+dotnet build AIShieldTotalSecurity.sln -c Release --no-restore
+dotnet test tests/AIShield.Tests/AIShield.Tests.csproj -c Release --no-build
+dotnet publish src/AIShield.UI/AIShield.UI.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/ui
+dotnet publish src/AIShield.Service/AIShield.Service.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/service
+./installer/scripts/stage-engines.ps1 -OutputDir "installer/staged/engines" -FailOnError
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=1.1.0" "/DRequireEngines=1" "/DStagedEnginesDir=staged\engines" "installer\AIShieldTotalSecurity.iss"
+```
+
+---
+
+## Known Limitations
+
+- **Local AI ONNX model:** Not bundled yet because the reviewed Apache-2.0 model (`cycloevan/ember-model`) requires a 2,568-feature EMBER2024 extractor rather than the current 21-feature C# extractor. AI Detection honestly reports **Unavailable** alongside static PE heuristics.
+- **Browser extension:** Requires manual load until published/signed in browser stores; Chromium `onRuleMatchedDebug` match counters are restricted to developer/unpacked builds.
+- **System-wide hosts filtering:** Cannot block first-party ads served from an app's own domain or inject HTML pages into DNS-blocked HTTPS connections.
+- **Real-time monitoring:** User-mode `FileSystemWatcher` cannot guarantee kernel pre-execution blocking; keep Microsoft Defender enabled.
+- **Signing:** Builds without Authenticode secrets are clearly marked `UNSIGNED`.
+
+---
+
+## License & Acknowledgments
+
+Original AI Shield Total Security code is MIT-licensed ([LICENSE](LICENSE)). Third-party open-source engines and libraries (ClamAV GPL-2.0, YARA BSD-3-Clause, Inno Setup, NuGet packages) are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -1,0 +1,69 @@
+<UserControl x:Class="AIShield.UI.Views.FamilyProtectionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel>
+    <TextBlock Text="Family Protection &amp; Parental Control" Style="{StaticResource PageTitle}" Margin="0,0,0,10" />
+    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+      <StackPanel>
+        <TextBlock Text="Parent PIN &amp; Enforcement Scope" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
+        <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,8" Text="PINs are stored using salted PBKDF2-SHA256 hashing with a 5-attempt lockout. Standard Windows child accounts are required for enforceable restrictions. DNS/hosts lists do not inspect encrypted HTTPS URL paths; no browser extension is bundled. AI Shield never captures keystrokes, passwords, or screenshots." />
+        <WrapPanel Margin="0,0,0,8">
+          <CheckBox Content="Enable Parental Control Policy" IsChecked="{Binding ParentalPolicy.Enabled}" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,18,0" />
+          <TextBlock Text="{Binding ParentalPinStatusText}" Foreground="#48E329" VerticalAlignment="Center" FontWeight="SemiBold" />
+        </WrapPanel>
+        <UniformGrid Columns="3">
+          <StackPanel Margin="0,0,8,0">
+            <TextBlock Text="Parent PIN (4–16 chars)" Style="{StaticResource Muted}" />
+            <PasswordBox x:Name="ParentPinBox" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" Padding="6,4" Margin="0,2,0,0" />
+          </StackPanel>
+          <StackPanel Margin="4,0,4,0" VerticalAlignment="Bottom">
+            <Button Content="Set / Verify PIN" Click="OnSetOrVerifyPinClick" Style="{StaticResource PrimaryBtn}" />
+          </StackPanel>
+          <StackPanel Margin="8,0,0,0" VerticalAlignment="Bottom">
+            <Button Content="Admin Reset PIN" Click="OnAdminResetPinClick" Style="{StaticResource SecondaryBtn}" />
+          </StackPanel>
+        </UniformGrid>
+        <TextBlock Text="{Binding ParentalMessage}" Style="{StaticResource Muted}" Margin="0,8,0,0" />
+      </StackPanel>
+    </Border>
+
+    <UniformGrid Columns="2" Margin="0,0,0,12">
+      <Border Style="{StaticResource Card}" Margin="0,0,6,0">
+        <StackPanel>
+          <DockPanel Margin="0,0,0,6">
+            <Button DockPanel.Dock="Right" Content="Refresh Users" Command="{Binding RefreshParentalCommand}" Style="{StaticResource SecondaryBtn}" />
+            <TextBlock Text="Windows Accounts &amp; Usage Limits" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+          </DockPanel>
+          <ListBox ItemsSource="{Binding LocalWindowsAccounts}" MaxHeight="80" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,8" />
+          <UniformGrid Columns="3">
+            <StackPanel Margin="0,0,4,0"><TextBlock Text="Daily Limit (m)" Style="{StaticResource Muted}" /><TextBox Text="{Binding ParentalPolicy.DailyLimitMinutes}" /></StackPanel>
+            <StackPanel Margin="2,0,2,0"><TextBlock Text="Weekday Start–End" Style="{StaticResource Muted}" /><TextBox Text="{Binding ParentalPolicy.WeekdayAllowedStart}" /></StackPanel>
+            <StackPanel Margin="4,0,0,0"><TextBlock Text="Weekday End" Style="{StaticResource Muted}" /><TextBox Text="{Binding ParentalPolicy.WeekdayAllowedEnd}" /></StackPanel>
+          </UniformGrid>
+          <WrapPanel Margin="0,8,0,0">
+            <Button Content="Grant +30m Exception" Click="OnGrantExceptionClick" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,0" />
+            <Button Content="Save Policy" Click="OnSaveParentalPolicyClick" Style="{StaticResource GreenBtn}" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource Card}" Margin="6,0,0,0">
+        <StackPanel>
+          <TextBlock Text="Website &amp; App Restrictions" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
+          <TextBlock Text="Blocked Domains (one per entry)" Style="{StaticResource Muted}" />
+          <DockPanel Margin="0,2,0,6">
+            <Button DockPanel.Dock="Right" Content="Add" Command="{Binding AddBlockedDomainCommand}" Style="{StaticResource SecondaryBtn}" Margin="6,0,0,0" />
+            <TextBox Text="{Binding NewBlockedDomain, UpdateSourceTrigger=PropertyChanged}" />
+          </DockPanel>
+          <ListBox ItemsSource="{Binding ParentalBlockedDomains}" MaxHeight="70" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,6" />
+          <TextBlock Text="Restricted App Names (e.g. game.exe)" Style="{StaticResource Muted}" />
+          <DockPanel Margin="0,2,0,6">
+            <Button DockPanel.Dock="Right" Content="Add" Command="{Binding AddRestrictedAppCommand}" Style="{StaticResource SecondaryBtn}" Margin="6,0,0,0" />
+            <TextBox Text="{Binding NewRestrictedApp, UpdateSourceTrigger=PropertyChanged}" />
+          </DockPanel>
+          <ListBox ItemsSource="{Binding ParentalRestrictedApps}" MaxHeight="70" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" />
+        </StackPanel>
+      </Border>
+    </UniformGrid>
+  </StackPanel>
+</UserControl>
