@@ -35,9 +35,10 @@
 
 ---
 
-## Key Features (v1.3.0)
+## Key Features (v1.4.0)
 
-- **Zero External Analysis APIs:** No VirusTotal API, MalwareBazaar API, cloud AI, API keys, login, registration, ads, subscriptions, coins, Firebase, or telemetry.
+- **Mandatory PC-Bound License Activation & WhatsApp Support (`+91 6353017537`):** Single Cloudflare Worker (`ai-shield`) backed by D1 (`ai-shield-licenses`) with 1-license-per-PC binding, manual admin approval, PC transfer requests, lifetime/custom plans, DPAPI-encrypted offline verification cache, private PBKDF2-SHA256 admin console (`/admin` with CSRF, lockout, audit history, optional TOTP 2FA), and direct WhatsApp support.
+- **Zero External Malware Analysis APIs:** No VirusTotal API, MalwareBazaar API, cloud AI, API keys, ads, Firebase, or telemetry. All malware scanning, real-time monitoring, ad blocking, local AI, cleaning, and water reminders run 100% locally.
 - **Lifetime Security:** All core features available offline without activation or payment.
 - **Compact Centered Desktop Window:** `960 × 600` logical px (min `800 × 520`, max `85% × 85%` working area, never fullscreen), dark navy `#061426` / neon green `#48E329` / blue `#0788F5`, dynamic 5-state beveled vector shield, and **Reduced Motion** support.
 - **10-Item Sidebar:** `Home`, `Scan`, `Protection`, `Internet Security`, `Privacy`, `Family Protection`, `PC Performance`, `Reports`, `Update`, `Settings`.

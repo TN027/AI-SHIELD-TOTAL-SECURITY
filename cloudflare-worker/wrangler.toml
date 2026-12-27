@@ -1,0 +1,18 @@
+name = "ai-shield"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+
+[vars]
+ADMIN_USERNAME = "Ravi Patel"
+DEVELOPER_BRAND = "Ravi Patidar"
+SUPPORT_WHATSAPP = "+91 6353017537"
+SUPPORT_WHATSAPP_DIGITS = "916353017537"
+GITHUB_REPO_URL = "https://github.com/TN027/AI-SHIELD-TOTAL-SECURITY"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ai-shield-licenses"
+database_id = "ebd7ceab-e0aa-4201-b81e-ddcab4593738"
+
+[observability]
+enabled = true

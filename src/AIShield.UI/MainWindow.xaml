@@ -55,9 +55,10 @@
               <StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
                   <TextBlock Text="✓" Foreground="#48E329" FontWeight="Bold" FontSize="13" Margin="0,0,6,0" />
-                  <TextBlock Text="Lifetime Security" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource TextPrimary}" />
+                  <TextBlock Text="{Binding LicenseBadgeTitle}" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <TextBlock Text="All Core Features Available" FontSize="10.5" Foreground="{DynamicResource TextSecondary}" />
+                <TextBlock Text="{Binding LicenseBadgeSubtitle}" FontSize="10.5" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+                <Button Content="WhatsApp Support" Command="{Binding OpenWhatsAppSupportCommand}" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="10.5" Margin="0,6,0,0" HorizontalAlignment="Stretch" />
               </StackPanel>
             </Border>
 
@@ -103,18 +104,18 @@
         </DockPanel>
       </Grid>
 
-      <!-- Repaired First-Launch Setup Wizard Overlay -->
-      <Grid Grid.Row="0" Grid.RowSpan="2" Background="#D8030C18" Visibility="{Binding ShowFirstRunWizard, Converter={StaticResource BoolToVis}}">
+      <!-- Repaired First-Launch Setup Wizard Overlay (shown AFTER license activation) -->
+      <Grid Grid.Row="0" Grid.RowSpan="2" Background="#D8030C18" Visibility="{Binding ShowFirstRunOverlay, Converter={StaticResource BoolToVis}}">
         <Border Style="{StaticResource Card}" Width="540" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="22">
           <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
               <Image Source="pack://application:,,,/Assets/aishield_logo.png" Width="42" Height="42" Margin="0,0,12,0" />
               <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="Welcome to AI Shield Total Security" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" />
-                <TextBlock Text="Zero external APIs • Verified local &amp; service storage" FontSize="11.5" Foreground="#48E329" />
+                <TextBlock Text="Zero external malware APIs • Verified local &amp; service storage" FontSize="11.5" Foreground="#48E329" />
               </StackPanel>
             </StackPanel>
-            <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,8" Text="Lifetime Security — all core features available without login, ads, or subscription:" />
+            <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,8" Text="Configure your local protection settings (zero ads, local-first security):" />
             <CheckBox Content="Enable real-time folder monitoring (AIShieldService)" IsChecked="{Binding Settings.RealTimeProtectionEnabled}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,5" />
             <CheckBox Content="Enable automatic virus database updates (FreshClam)" IsChecked="{Binding Settings.AutoDefinitionUpdatesEnabled}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,5" />
             <CheckBox Content="Use Smart Incremental scan cache for faster scans" IsChecked="{Binding Settings.UseIncrementalScanCache}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,5" />
@@ -129,6 +130,67 @@
               <Button Content="Continue with Limited Protection" Command="{Binding ContinueLimitedFirstRunCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,0" />
               <Button Content="Finish Setup" Command="{Binding CompleteFirstRunCommand}" Style="{StaticResource GreenBtn}" />
             </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Compulsory License Activation Overlay (blocks dashboard until valid PC-bound license is verified) -->
+      <Grid Grid.Row="1" Background="#F2040E1C" Visibility="{Binding IsLicenseRequired, Converter={StaticResource BoolToVis}}">
+        <Border Style="{StaticResource Card}" Width="570" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="20">
+          <StackPanel>
+            <DockPanel Margin="0,0,0,10">
+              <Button DockPanel.Dock="Right" Content="WhatsApp Support (+91 6353017537)" Command="{Binding OpenWhatsAppSupportCommand}" Style="{StaticResource GreenBtn}" Padding="10,6" FontSize="11.5" VerticalAlignment="Center" />
+              <StackPanel Orientation="Horizontal">
+                <Image Source="pack://application:,,,/Assets/aishield_logo.png" Width="40" Height="40" Margin="0,0,10,0" />
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="License Activation Required" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" />
+                  <TextBlock Text="1 license per PC • Developed by Ravi Patidar • Made in India" FontSize="11" Foreground="#48E329" />
+                </StackPanel>
+              </StackPanel>
+            </DockPanel>
+
+            <Border Background="#081C34" BorderBrush="#23496C" BorderThickness="1" CornerRadius="7" Padding="8,6" Margin="0,0,0,10">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Copy ID" Command="{Binding CopyDeviceIdCommand}" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="11" Margin="8,0,0,0" />
+                <TextBlock DockPanel.Dock="Left" Text="Device ID: " Foreground="{DynamicResource TextSecondary}" FontSize="11" VerticalAlignment="Center" />
+                <TextBox Text="{Binding LicenseDeviceId, Mode=OneWay}" IsReadOnly="True" Background="Transparent" BorderThickness="0" Foreground="#48E329" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" />
+              </DockPanel>
+            </Border>
+
+            <TabControl SelectedIndex="{Binding LicenseTabIndex}" Background="Transparent" BorderThickness="0" Margin="0,0,0,8">
+              <TabItem Header="Activate Key">
+                <StackPanel Margin="0,8,0,0">
+                  <TextBlock Text="License Key (example: AISH-XXXX-XXXX-XXXX-XXXX)" Style="{StaticResource Muted}" Margin="0,0,0,4" />
+                  <TextBox Text="{Binding LicenseKeyInput, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="13.5" Padding="8,6" Margin="0,0,0,8" />
+                  <StackPanel Orientation="Horizontal">
+                    <Button Content="Activate License" Command="{Binding ActivateLicenseCommand}" IsEnabled="{Binding IsLicenseBusy, Converter={StaticResource InverseBool}}" Style="{StaticResource GreenBtn}" Margin="0,0,8,0" />
+                    <Button Content="Check / Retry Status" Command="{Binding VerifyLicenseNowCommand}" IsEnabled="{Binding IsLicenseBusy, Converter={StaticResource InverseBool}}" Style="{StaticResource SecondaryBtn}" />
+                  </StackPanel>
+                </StackPanel>
+              </TabItem>
+              <TabItem Header="Request Approval">
+                <StackPanel Margin="0,8,0,0">
+                  <UniformGrid Columns="2" Margin="0,0,0,6">
+                    <StackPanel Margin="0,0,5,0"><TextBlock Text="Full Name *" Style="{StaticResource Muted}" /><TextBox Text="{Binding LicenseReqName, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                    <StackPanel Margin="5,0,0,0"><TextBlock Text="WhatsApp / Phone" Style="{StaticResource Muted}" /><TextBox Text="{Binding LicenseReqPhone, UpdateSourceTrigger=PropertyChanged}" /></StackPanel>
+                  </UniformGrid>
+                  <TextBlock Text="Email (optional)" Style="{StaticResource Muted}" />
+                  <TextBox Text="{Binding LicenseReqEmail, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" />
+                  <Button Content="Submit Request for Manual Admin Approval" Command="{Binding SubmitActivationRequestCommand}" IsEnabled="{Binding IsLicenseBusy, Converter={StaticResource InverseBool}}" Style="{StaticResource PrimaryBtn}" HorizontalAlignment="Left" />
+                </StackPanel>
+              </TabItem>
+              <TabItem Header="Transfer PC">
+                <StackPanel Margin="0,8,0,0">
+                  <TextBlock Text="Existing License Key" Style="{StaticResource Muted}" />
+                  <TextBox Text="{Binding LicenseKeyInput, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" Margin="0,0,0,6" />
+                  <TextBlock Text="Reason for moving license to this PC" Style="{StaticResource Muted}" />
+                  <TextBox Text="{Binding LicenseTransferReason, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" />
+                  <Button Content="Request Admin-Approved PC Transfer" Command="{Binding SubmitTransferRequestCommand}" IsEnabled="{Binding IsLicenseBusy, Converter={StaticResource InverseBool}}" Style="{StaticResource PrimaryBtn}" HorizontalAlignment="Left" />
+                </StackPanel>
+              </TabItem>
+            </TabControl>
+
+            <TextBlock Text="{Binding LicenseStatusMessage}" Foreground="#FFB547" TextWrapping="Wrap" FontSize="11.5" Margin="0,4,0,0" />
           </StackPanel>
         </Border>
       </Grid>

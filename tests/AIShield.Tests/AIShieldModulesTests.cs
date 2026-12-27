@@ -552,12 +552,13 @@ public sealed class AIShieldModulesTests : IDisposable
         Assert.Equal(3, Directory.GetFiles(dupDir).Length); // zero auto-deletion
 
         // Version & About branding verification
-        Assert.Equal("1.3.0", AIShield.Core.Security.AIShieldPaths.CurrentVersion);
+        Assert.Equal("1.4.0", AIShield.Core.Security.AIShieldPaths.CurrentVersion);
         string settingsXaml = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "AIShield.UI", "Views", "SettingsView.xaml"));
         Assert.Contains("Ravi Patidar", settingsXaml);
         Assert.Contains("Made in India", settingsXaml);
         Assert.Contains("Made For India", settingsXaml);
         Assert.Contains("Run Protection Self-Test", settingsXaml);
+        Assert.Contains("+91 6353017537", settingsXaml);
     }
 
     [Fact]

@@ -18,6 +18,8 @@ installer/output/
 installer/staged/
 
 # Runtime / local data / quarantine / secrets
+.wrangler/
+cloudflare-worker/node_modules/
 *.db
 *.db-wal
 *.db-shm

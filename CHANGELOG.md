@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.4.0] — 2026-12-27
+### Added
+- **Single Cloudflare Worker Licensing & Private Admin Console (`cloudflare-worker/`):** Deployed `ai-shield` (`https://ai-shield.shlokpatel303345.workers.dev`) bound to existing D1 database `ai-shield-licenses` (`ebd7ceab-e0aa-4201-b81e-ddcab4593738`).
+  - Public activation API: `/api/v1/health`, `/request-activation`, `/activate`, `/verify`, `/request-transfer`.
+  - Private admin console (`/admin`): salted PBKDF2-SHA256 (`100,000` iterations) auth for `Ravi Patel`, HttpOnly/Secure/SameSite=Strict session cookies, CSRF protection, `5`-fail `15`-min lockout, audit logs, optional TOTP 2FA, Change Password, manual approval queue, 1-license-per-PC binding, lifetime/custom plans, renew/suspend/reactivate/revoke, and admin-approved PC transfer.
+  - Zero hardcoded passwords; `scripts/setup-secrets.ps1` prompts locally via `Read-Host -AsSecureString` and uploads only hashes/secrets via `npx.cmd wrangler secret put`.
+- **Compulsory Desktop License Activation Gate & WhatsApp Support (`+91 6353017537`):** Added `LicenseService` (`DPAPI`-encrypted `%LocalAppData%\AIShield\Config\license.dat`, deterministic hardware SHA-256 Device ID, strict offline fallback for active cached tokens, server revocation persistence), blocking overlay in `MainWindow.xaml`, manual approval & PC transfer request tabs, dynamic sidebar license badge, and WhatsApp support links (`+91 6353017537`) in the activation gate, sidebar, Help, and `Settings → About`.
+- **Unit Tests (`LicenseServiceTests`):** Verifies deterministic Device ID hashing, expiry/revocation/suspension/mismatch rules, DPAPI round-trip caching, offline validity, and persistent revocation enforcement.
+
+### Preserved
+- Zero external malware analysis APIs — all antivirus, real-time `clamd`, YARA, ML.NET ClaMP, DNS ad/phishing blocker, cleaner, parental controls, and Water Reminder features remain 100% local.
+
 ## [1.3.0] — 2026-12-27
 ### Added
 - **Persistent Loopback `clamd` Engine (`ClamAvDaemonClient`):** Runs bundled `clamd.exe` strictly on `127.0.0.1` (`zINSTREAM\0` protocol) for millisecond real-time scans without reloading ~112 MB of CVDs per file, with clean fallback to `clamscan.exe`.

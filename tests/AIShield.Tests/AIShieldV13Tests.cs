@@ -151,9 +151,9 @@ public sealed class AIShieldV13Tests : IDisposable
     }
 
     [Fact]
-    public void AdBlocker_ReportsExtensionFreeBrowsers_AndVersion130()
+    public void AdBlocker_ReportsExtensionFreeBrowsers_AndVersion140()
     {
-        Assert.Equal("1.3.0", AIShield.Core.Security.AIShieldPaths.CurrentVersion);
+        Assert.Equal("1.4.0", AIShield.Core.Security.AIShieldPaths.CurrentVersion);
         SqliteDatabase db = new(_storage, NullLogger<SqliteDatabase>.Instance);
         AdBlockerService ab = new(db, _storage, new SqliteActivityRepository(db), NullLogger<AdBlockerService>.Instance);
         var browsers = ab.DetectInstalledBrowsers();

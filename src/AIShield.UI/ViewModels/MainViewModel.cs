@@ -51,6 +51,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IProtectionSelfTestService? _selfTest;
     private readonly NativeToastService? _toasts;
     private readonly WaterReminderService? _water;
+    private readonly ILicenseService? _license;
     private readonly ReportExportService _exporter;
     private readonly PrivacyDataService _privacy;
     private readonly TrayIconService _tray;
@@ -77,7 +78,8 @@ public sealed partial class MainViewModel : ObservableObject
         ReportExportService exporter, PrivacyDataService privacy, TrayIconService tray,
         IProtectionSelfTestService? selfTest = null,
         NativeToastService? toasts = null,
-        WaterReminderService? water = null)
+        WaterReminderService? water = null,
+        ILicenseService? licenseService = null)
     {
         _settingsStore = settingsStore; _scanner = scanner; _quarantine = quarantine; _ai = ai; _assistant = assistant;
         _updater = updater; _appUpdater = appUpdater; _cleaner = cleaner; _opt = opt; _firewall = firewall; _web = web;
@@ -85,7 +87,7 @@ public sealed partial class MainViewModel : ObservableObject
         _scanRepo = scanRepo; _scanCache = scanCache; _repairCounter = repairCounter; _defender = defender; _ipc = ipc;
         _healthCheck = healthCheck; _parental = parental; _advanced = advanced; _dbHealth = dbHealth;
         _adBlocker = adBlocker; _storageAnalyzer = storageAnalyzer;
-        _exporter = exporter; _privacy = privacy; _tray = tray; _selfTest = selfTest; _toasts = toasts; _water = water;
+        _exporter = exporter; _privacy = privacy; _tray = tray; _selfTest = selfTest; _toasts = toasts; _water = water; _license = licenseService;
         _scanner.ProgressChanged += (_, snap) => Dispatch(() => ApplyScanProgress(snap));
         if (_water is not null) _water.StateChanged += () => Dispatch(() => _ = RefreshWaterAsync());
     }
@@ -95,6 +97,23 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private int _protectionTabIndex;
     [ObservableProperty] private int _toolsTabIndex;
     [ObservableProperty] private bool _showFirstRunWizard;
+    [ObservableProperty] private bool _isLicenseRequired = true;
+    [ObservableProperty] private bool _isLicenseBusy;
+    [ObservableProperty] private string _licenseKeyInput = "";
+    [ObservableProperty] private string _licenseStatusMessage = "Checking license activation status...";
+    [ObservableProperty] private string _licenseSummaryText = "Not activated";
+    [ObservableProperty] private string _licenseBadgeTitle = "Activation Required";
+    [ObservableProperty] private string _licenseBadgeSubtitle = "Enter an approved license key";
+    [ObservableProperty] private string _licenseDeviceId = "";
+    [ObservableProperty] private string _licenseReqName = "";
+    [ObservableProperty] private string _licenseReqEmail = "";
+    [ObservableProperty] private string _licenseReqPhone = "";
+    [ObservableProperty] private string _licenseTransferReason = "Moving license to this PC";
+    [ObservableProperty] private int _licenseTabIndex;
+    public bool ShowFirstRunOverlay => ShowFirstRunWizard && !IsLicenseRequired;
+    public string WhatsAppSupportDisplay => AIShieldPaths.WhatsAppSupportDisplay;
+    partial void OnShowFirstRunWizardChanged(bool value) => OnPropertyChanged(nameof(ShowFirstRunOverlay));
+    partial void OnIsLicenseRequiredChanged(bool value) => OnPropertyChanged(nameof(ShowFirstRunOverlay));
     [ObservableProperty] private bool _firstRunFailed;
     [ObservableProperty] private bool _firstRunEnableUsbScan = true;
     [ObservableProperty] private string _firstRunStatus = "Ready to initialize AI Shield Total Security.";
@@ -328,6 +347,21 @@ public sealed partial class MainViewModel : ObservableObject
         FirstRunEnableUsbScan = Settings.UsbProtectionMode != UsbProtectionMode.ManualOnly;
         ThemeManager.ApplyTheme(Settings.Theme);
         ShowFirstRunWizard = !Settings.FirstRunCompleted;
+        if (_license is not null)
+        {
+            LicenseDeviceId = _license.GetDeviceId();
+            var cached = await _license.GetCachedAsync();
+            if (cached is not null)
+            {
+                LicenseKeyInput = cached.LicenseKey;
+                var localCheck = AIShield.Infrastructure.LicenseService.ValidateCachedRecord(cached, LicenseDeviceId, DateTimeOffset.UtcNow);
+                if (localCheck.Ok) ApplyLicenseState(localCheck);
+            }
+        }
+        else
+        {
+            IsLicenseRequired = false;
+        }
         SyncSettingLists();
         LoadCleanerDefaults();
         RefreshAiInfo();
@@ -338,6 +372,11 @@ public sealed partial class MainViewModel : ObservableObject
     {
         try
         {
+            if (_license is not null)
+            {
+                var licRes = await _license.VerifyStartupAsync();
+                ApplyLicenseState(licRes);
+            }
             await _scheduler.EnsureDefaultSchedulesAsync();
             await RefreshAllAsync();
             await RefreshWaterAsync();
@@ -1240,11 +1279,124 @@ public sealed partial class MainViewModel : ObservableObject
     public void ShowHelp()
     {
         System.Windows.MessageBox.Show(
-            $"{AIShieldPaths.ProductName} v{AIShieldPaths.CurrentVersion}\n{AIShieldPaths.Tagline}\n\n" +
-            "• All core features work offline with Lifetime Security access (no account, ads, or subscription).\n" +
+            $"{AIShieldPaths.ProductName} v{AIShieldPaths.CurrentVersion}\n{AIShieldPaths.Tagline}\n" +
+            $"Developed by {AIShieldPaths.DeveloperBrand} • Made in India • Made For India\n\n" +
+            $"• License: {LicenseSummaryText}\n" +
+            $"• WhatsApp Support: {AIShieldPaths.WhatsAppSupportDisplay}\n" +
+            "• All malware scanning, real-time monitoring, ad blocking, local AI, cleaning, and water reminders run locally.\n" +
             "• AI Shield coexists with Microsoft Defender and never disables Windows security protections.\n" +
             "• No antivirus guarantees detection of every threat.",
             "AI Shield Help", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    // ---- COMPULSORY LICENSE ACTIVATION & WHATSAPP SUPPORT ----
+    private void ApplyLicenseState(LicenseActionResult res)
+    {
+        LicenseStatusMessage = res.Message;
+        if (res.Ok && res.Record is not null)
+        {
+            IsLicenseRequired = false;
+            bool isLife = string.Equals(res.Record.PlanType, "lifetime", StringComparison.OrdinalIgnoreCase);
+            string exp = isLife ? "Lifetime" : (res.Record.ExpiresAtUtc.HasValue ? $"Valid until {res.Record.ExpiresAtUtc.Value:yyyy-MM-dd}" : "Active");
+            LicenseBadgeTitle = isLife ? "Lifetime License" : "License Active";
+            LicenseBadgeSubtitle = $"{res.Record.CustomerName} • {exp}";
+            LicenseSummaryText = $"{res.Record.LicenseKey} • {res.Record.CustomerName} • {exp} ({(res.Status == LicenseStatusKind.OfflineCachedValid ? "Offline Verified" : "Online Verified")})";
+            LicenseKeyInput = res.Record.LicenseKey;
+        }
+        else
+        {
+            IsLicenseRequired = true;
+            LicenseBadgeTitle = "Activation Required";
+            LicenseBadgeSubtitle = res.Code;
+            LicenseSummaryText = $"{res.Code}: {res.Message}";
+        }
+    }
+
+    [RelayCommand]
+    public async Task ActivateLicenseAsync()
+    {
+        if (_license is null) return;
+        IsLicenseBusy = true;
+        LicenseStatusMessage = "Contacting AI Shield license server...";
+        try
+        {
+            var res = await _license.ActivateAsync(LicenseKeyInput);
+            ApplyLicenseState(res);
+            if (res.Ok)
+            {
+                StatusBanner = "License activated successfully.";
+                await RefreshDashboardAsync();
+            }
+        }
+        finally { IsLicenseBusy = false; }
+    }
+
+    [RelayCommand]
+    public async Task VerifyLicenseNowAsync()
+    {
+        if (_license is null) return;
+        IsLicenseBusy = true;
+        LicenseStatusMessage = "Verifying license status...";
+        try
+        {
+            var res = await _license.VerifyStartupAsync();
+            ApplyLicenseState(res);
+        }
+        finally { IsLicenseBusy = false; }
+    }
+
+    [RelayCommand]
+    public async Task SubmitActivationRequestAsync()
+    {
+        if (_license is null) return;
+        IsLicenseBusy = true;
+        LicenseStatusMessage = "Submitting activation request for admin approval...";
+        try
+        {
+            var res = await _license.RequestManualApprovalAsync(LicenseReqName, LicenseReqEmail, LicenseReqPhone, LicenseKeyInput);
+            LicenseStatusMessage = res.Message;
+        }
+        finally { IsLicenseBusy = false; }
+    }
+
+    [RelayCommand]
+    public async Task SubmitTransferRequestAsync()
+    {
+        if (_license is null) return;
+        IsLicenseBusy = true;
+        LicenseStatusMessage = "Submitting PC transfer request...";
+        try
+        {
+            var res = await _license.RequestTransferAsync(LicenseKeyInput, LicenseTransferReason);
+            LicenseStatusMessage = res.Message;
+        }
+        finally { IsLicenseBusy = false; }
+    }
+
+    [RelayCommand]
+    public void CopyDeviceId()
+    {
+        try
+        {
+            System.Windows.Clipboard.SetText(LicenseDeviceId);
+            LicenseStatusMessage = "Device ID copied to clipboard.";
+        }
+        catch { LicenseStatusMessage = "Could not copy Device ID automatically."; }
+    }
+
+    [RelayCommand]
+    public void OpenWhatsAppSupport()
+    {
+        try
+        {
+            string msg = Uri.EscapeDataString($"Hello AI Shield Support, I need assistance with license activation. Device ID: {LicenseDeviceId}");
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = $"{AIShieldPaths.WhatsAppSupportUrl}?text={msg}",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex) { LicenseStatusMessage = $"Open WhatsApp manually at {AIShieldPaths.WhatsAppSupportDisplay} ({ex.Message})"; }
     }
 
     [RelayCommand]

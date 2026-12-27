@@ -5,7 +5,12 @@ public static class AIShieldPaths
     public const string ProductName = "AI Shield Total Security";
     public const string ShortName = "AI Shield";
     public const string Tagline = "Smarter Protection. A Safer You.";
-    public const string CurrentVersion = "1.3.0";
+    public const string CurrentVersion = "1.4.0";
+    public const string DeveloperBrand = "Ravi Patidar";
+    public const string LicenseServerUrl = "https://ai-shield.shlokpatel303345.workers.dev";
+    public const string WhatsAppSupportDisplay = "+91 6353017537";
+    public const string WhatsAppSupportDigits = "916353017537";
+    public const string WhatsAppSupportUrl = "https://wa.me/916353017537";
     public const string PipeName = "AIShield.Service.v1";
     public const string ServiceName = "AIShieldService";
     public const string RepositorySlug = "AI-SHIELD-TOTAL-SECURITY";

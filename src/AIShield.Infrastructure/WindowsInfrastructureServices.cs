@@ -413,6 +413,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IFirewallLedgerRepository, SqliteFirewallLedgerRepository>();
         services.AddSingleton<IRecoveryCounterRepository, SqliteRecoveryCounterRepository>();
         services.AddSingleton<ICredentialVault, DpapiCredentialVault>();
+        services.AddSingleton<ILicenseService, LicenseService>();
         services.AddSingleton<IProtectedSystemGuard, ProtectedSystemGuard>();
         services.AddSingleton<IDefenderIntegration, WindowsDefenderIntegration>();
         return services;

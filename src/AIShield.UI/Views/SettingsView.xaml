@@ -292,7 +292,13 @@
               <TextBlock Text="{Binding DbVersionText, StringFormat=Virus Definitions: {0}}" Style="{StaticResource Muted}" />
               <TextBlock Text="{Binding AdBlockFilterVersionText, StringFormat=Ad Filters: {0}}" Style="{StaticResource Muted}" />
               <TextBlock Text="{Binding AiModelVersion, StringFormat=Local AI Model: {0}}" Style="{StaticResource Muted}" />
-              <TextBlock Text="Lifetime Security • All Core Features Available • Zero External Analysis APIs" Style="{StaticResource Muted}" Margin="0,4,0,2" />
+              <TextBlock Text="{Binding LicenseSummaryText, StringFormat=License: {0}}" Foreground="#48E329" TextWrapping="Wrap" Margin="0,4,0,2" />
+              <TextBlock Text="{Binding LicenseDeviceId, StringFormat=Device ID: {0}}" Style="{StaticResource Muted}" FontFamily="Consolas" FontSize="10.5" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
+              <WrapPanel Margin="0,2,0,4">
+                <Button Content="Re-Verify License" Command="{Binding VerifyLicenseNowCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,4" />
+                <Button Content="WhatsApp Support (+91 6353017537)" Command="{Binding OpenWhatsAppSupportCommand}" Style="{StaticResource GreenBtn}" Margin="0,0,0,4" />
+              </WrapPanel>
+              <TextBlock Text="Zero External Malware Analysis APIs • Local-first Security Engines" Style="{StaticResource Muted}" Margin="0,2,0,2" />
               <TextBlock Text="Licenses: MIT (own code), ClamAV (GPL-2.0 out-of-process), YARA (BSD-3-Clause out-of-process). Independent software — no government affiliation claimed." Style="{StaticResource Muted}" FontSize="10.5" TextWrapping="Wrap" />
             </StackPanel>
           </DockPanel>
