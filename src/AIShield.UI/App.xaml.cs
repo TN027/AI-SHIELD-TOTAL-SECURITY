@@ -69,6 +69,8 @@ public partial class App : System.Windows.Application
         builder.Services.AddSingleton<IIpcClient, NamedPipeIpcClient>();
         builder.Services.AddSingleton<IProtectionSelfTestService, ProtectionSelfTestService>();
         builder.Services.AddSingleton<TrayIconService>();
+        builder.Services.AddSingleton<NativeToastService>();
+        builder.Services.AddSingleton<WaterReminderService>();
         builder.Services.AddSingleton<MainViewModel>();
         builder.Services.AddSingleton<MainWindow>();
 
@@ -76,16 +78,39 @@ public partial class App : System.Windows.Application
         await _host.StartAsync();
 
         _tray = _host.Services.GetRequiredService<TrayIconService>();
+        var toasts = _host.Services.GetRequiredService<NativeToastService>();
+        var water = _host.Services.GetRequiredService<WaterReminderService>();
         var vm = _host.Services.GetRequiredService<MainViewModel>();
         _window = _host.Services.GetRequiredService<MainWindow>();
+
+        toasts.ActionActivated += (arg, _) => Dispatcher.Invoke(async () =>
+        {
+            if (arg.Contains("water_drank")) { await water.RecordDrinkAsync(vm.WaterSettings.GlassSizeMl, "Toast Confirm"); await vm.RefreshWaterAsync(); }
+            else if (arg.Contains("water_snooze")) { await water.SnoozeAsync(); await vm.RefreshWaterAsync(); }
+            else if (arg.Contains("water_skip")) { await water.SkipNextAsync(); await vm.RefreshWaterAsync(); }
+            else if (arg.Contains("quarantine")) { ShowMain(); vm.OpenQuarantineTab(); }
+            else if (arg.Contains("threat")) { ShowMain(); vm.Navigate(NavPage.Reports); }
+            else if (arg.Contains("phish")) { ShowMain(); vm.Navigate(NavPage.InternetSecurity); }
+            else ShowMain();
+        });
 
         _tray.OpenRequested += ShowMain;
         _tray.QuickScanRequested += () => { ShowMain(); _ = vm.StartQuickScanCommand.ExecuteAsync(null); };
         _tray.FullScanRequested += () => { ShowMain(); _ = vm.StartFullScanCommand.ExecuteAsync(null); };
         _tray.CheckUpdatesRequested += () => { ShowMain(); vm.Navigate(NavPage.Update); _ = vm.CheckDefinitionUpdatesCommand.ExecuteAsync(null); };
         _tray.QuarantineRequested += () => { ShowMain(); vm.OpenQuarantineTab(); };
+        _tray.ToggleAdBlockerRequested += () => _ = vm.ToggleAdBlockerFromTrayAsync();
+        _tray.ToggleWaterReminderRequested += () => _ = vm.ToggleWaterFromTrayAsync();
+        _tray.PauseWaterReminderRequested += () => _ = vm.TogglePauseWaterCommand.ExecuteAsync(null);
         _tray.SettingsRequested += () => { ShowMain(); vm.Navigate(NavPage.Settings); };
-        _tray.ExitUiRequested += () => { _explicitExit = true; _window?.Close(); Shutdown(); };
+        _tray.ExitUiRequested += () =>
+        {
+            if (System.Windows.MessageBox.Show("Close AI Shield interface? (AIShieldService background antivirus protection will keep running.)", "Exit Interface", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+            _explicitExit = true;
+            _window?.Close();
+            Shutdown();
+        };
 
         _window.Closing += (_, args) =>
         {

@@ -8,7 +8,7 @@ namespace AIShield.Infrastructure;
 
 public sealed class SqliteDatabase : IDatabaseHealthProvider
 {
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 4;
     private readonly AIShieldStorageOptions _options;
     private readonly ILogger<SqliteDatabase> _logger;
     private readonly SemaphoreSlim _initLock = new(1, 1);
@@ -243,6 +243,35 @@ public sealed class SqliteDatabase : IDatabaseHealthProvider
                     action_taken TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_adblock_events_ts ON adblock_events(timestamp_utc DESC);
+
+                CREATE TABLE IF NOT EXISTS water_reminder_settings (
+                    key TEXT PRIMARY KEY,
+                    json_value TEXT NOT NULL,
+                    updated_at_utc TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS hydration_logs (
+                    id TEXT PRIMARY KEY,
+                    recorded_at_utc TEXT NOT NULL,
+                    local_date TEXT NOT NULL,
+                    amount_ml INTEGER NOT NULL,
+                    source TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_hydration_date ON hydration_logs(local_date, recorded_at_utc DESC);
+
+                CREATE TABLE IF NOT EXISTS pending_notifications (
+                    id TEXT PRIMARY KEY,
+                    created_at_utc TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    threat_name TEXT NULL,
+                    engine TEXT NULL,
+                    target TEXT NULL,
+                    action_taken TEXT NULL,
+                    delivered INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS idx_pending_notif_deliv ON pending_notifications(delivered, created_at_utc ASC);
                 """;
             await cmd.ExecuteNonQueryAsync(cancellationToken);
 

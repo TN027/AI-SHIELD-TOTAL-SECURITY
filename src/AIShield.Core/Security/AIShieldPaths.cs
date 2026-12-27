@@ -5,7 +5,7 @@ public static class AIShieldPaths
     public const string ProductName = "AI Shield Total Security";
     public const string ShortName = "AI Shield";
     public const string Tagline = "Smarter Protection. A Safer You.";
-    public const string CurrentVersion = "1.2.0";
+    public const string CurrentVersion = "1.3.0";
     public const string PipeName = "AIShield.Service.v1";
     public const string ServiceName = "AIShieldService";
     public const string RepositorySlug = "AI-SHIELD-TOTAL-SECURITY";

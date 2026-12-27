@@ -564,6 +564,7 @@ public static class SecurityServiceCollectionExtensions
 {
     public static IServiceCollection AddAIShieldSecurity(this IServiceCollection services)
     {
+        services.AddSingleton<ClamAvDaemonClient>();
         services.AddSingleton<ClamAvEngine>();
         services.AddSingleton<YaraEngine>();
         services.AddSingleton<StaticSignatureEngine>();

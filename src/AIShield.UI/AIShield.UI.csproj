@@ -14,6 +14,10 @@
   <ItemGroup>
     <Resource Include="..\..\assets\aishield_logo.png" Link="Assets\aishield_logo.png" />
     <Resource Include="..\..\assets\aishield.ico" Link="Assets\aishield.ico" />
+    <Resource Include="..\..\assets\water_droplet.png" Link="Assets\water_droplet.png" />
+    <Content Include="..\..\assets\aishield_logo.png" Link="assets\aishield_logo.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\assets\water_droplet.png" Link="assets\water_droplet.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\assets\sounds\water_reminder.wav" Link="assets\sounds\water_reminder.wav" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\AIShield.Core\AIShield.Core.csproj" />

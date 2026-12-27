@@ -51,14 +51,17 @@ public sealed class IpcCommandDispatcher
     private readonly IProtectedSystemGuard _guard;
     private readonly IDatabaseHealthProvider _dbHealth;
     private readonly IParentalControlService _parental;
+    private readonly IAdBlockerService? _adBlocker;
+    private readonly IPendingNotificationStore? _pendingNotifications;
 
     public IpcCommandDispatcher(ServiceRuntimeState state, RealtimeProtectionEngine realtime, ISettingsStore settings,
         IScanOrchestrator scanner, IQuarantineManager quarantine, IDefinitionUpdater updater, IActivityRepository activity, IProtectedSystemGuard guard,
-        IDatabaseHealthProvider? dbHealth = null, IParentalControlService? parental = null)
+        IDatabaseHealthProvider? dbHealth = null, IParentalControlService? parental = null,
+        IAdBlockerService? adBlocker = null, IPendingNotificationStore? pendingNotifications = null)
     {
         _state = state; _realtime = realtime; _settings = settings; _scanner = scanner;
         _quarantine = quarantine; _updater = updater; _activity = activity; _guard = guard;
-        _dbHealth = dbHealth!; _parental = parental!;
+        _dbHealth = dbHealth!; _parental = parental!; _adBlocker = adBlocker; _pendingNotifications = pendingNotifications;
     }
 
     public async Task<IpcResponse> HandleAsync(IpcRequest req, CancellationToken ct)
@@ -96,6 +99,15 @@ public sealed class IpcCommandDispatcher
                 IpcCommandType.SaveParentalPolicy => await SaveParentalIpc(req, ct),
                 IpcCommandType.VerifyParentalPin => await VerifyPinIpc(req, ct),
                 IpcCommandType.RunSelfTest => await RunServiceSelfTestIpc(req, ct),
+                IpcCommandType.GetPendingNotifications => _pendingNotifications is null ? Fail(req, "Notification queue unavailable.") : new() { RequestId = req.RequestId, Success = true, Message = "OK", JsonPayload = JsonSerializer.Serialize(await _pendingNotifications.DequeuePendingAsync(Math.Clamp(req.IntValue ?? 25, 1, 100), ct), JsonOpts) },
+                IpcCommandType.GetAdBlockStatus => _adBlocker is null ? Fail(req, "Ad Blocker unavailable.") : new() { RequestId = req.RequestId, Success = true, Message = "OK", JsonPayload = JsonSerializer.Serialize(await _adBlocker.GetDashboardSnapshotAsync(ct), JsonOpts) },
+                IpcCommandType.GetAdBlockPolicy => _adBlocker is null ? Fail(req, "Ad Blocker unavailable.") : new() { RequestId = req.RequestId, Success = true, Message = "OK", JsonPayload = JsonSerializer.Serialize(await _adBlocker.GetPolicyAsync(ct), JsonOpts) },
+                IpcCommandType.SaveAdBlockPolicy => await SaveAdBlockPolicyIpc(req, ct),
+                IpcCommandType.SetAdBlockerEnabled => await SetAdBlockerEnabledIpc(req, ct),
+                IpcCommandType.UpdateAdBlockFilters => await UpdateAdBlockFiltersIpc(req, ct),
+                IpcCommandType.RestoreAdBlockNetwork => await RestoreAdBlockNetworkIpc(req, ct),
+                IpcCommandType.TestAdBlocker => await TestAdBlockerIpc(req, ct),
+                IpcCommandType.GetAdBlockEvents => _adBlocker is null ? Fail(req, "Ad Blocker unavailable.") : new() { RequestId = req.RequestId, Success = true, Message = "OK", JsonPayload = JsonSerializer.Serialize(await _adBlocker.GetRecentEventsAsync(Math.Clamp(req.IntValue ?? 50, 1, 200), ct), JsonOpts) },
                 _ => Fail(req, "Unsupported IPC command.")
             };
         }
@@ -235,6 +247,43 @@ public sealed class IpcCommandDispatcher
         return new() { RequestId = req.RequestId, Success = true, Message = "OK", JsonPayload = JsonSerializer.Serialize(payload, JsonOpts) };
     }
 
+    private async Task<IpcResponse> SaveAdBlockPolicyIpc(IpcRequest req, CancellationToken ct)
+    {
+        if (_adBlocker is null || string.IsNullOrWhiteSpace(req.JsonPayload)) return Fail(req, "Invalid Ad Blocker policy payload.");
+        AdBlockPolicy? pol = JsonSerializer.Deserialize<AdBlockPolicy>(req.JsonPayload, JsonOpts);
+        if (pol is null) return Fail(req, "Could not parse Ad Blocker policy.");
+        var r = await _adBlocker.SavePolicyAsync(pol, ct);
+        return new() { RequestId = req.RequestId, Success = r.Success, Message = r.Message };
+    }
+
+    private async Task<IpcResponse> SetAdBlockerEnabledIpc(IpcRequest req, CancellationToken ct)
+    {
+        if (_adBlocker is null || !req.BoolValue.HasValue) return Fail(req, "BoolValue required.");
+        var r = await _adBlocker.SetSystemWideEnabledAsync(req.BoolValue.Value, ct);
+        return new() { RequestId = req.RequestId, Success = r.Success, Message = r.Message };
+    }
+
+    private async Task<IpcResponse> UpdateAdBlockFiltersIpc(IpcRequest req, CancellationToken ct)
+    {
+        if (_adBlocker is null) return Fail(req, "Ad Blocker unavailable.");
+        var r = await _adBlocker.UpdateFilterListsAsync(null, ct);
+        return new() { RequestId = req.RequestId, Success = r.Success, Message = r.Message };
+    }
+
+    private async Task<IpcResponse> RestoreAdBlockNetworkIpc(IpcRequest req, CancellationToken ct)
+    {
+        if (_adBlocker is null) return Fail(req, "Ad Blocker unavailable.");
+        var r = await _adBlocker.RestoreOriginalNetworkConfigAsync(ct);
+        return new() { RequestId = req.RequestId, Success = r.Success, Message = r.Message };
+    }
+
+    private async Task<IpcResponse> TestAdBlockerIpc(IpcRequest req, CancellationToken ct)
+    {
+        if (_adBlocker is null) return Fail(req, "Ad Blocker unavailable.");
+        var r = await _adBlocker.TestAdBlockerAsync(ct);
+        return new() { RequestId = req.RequestId, Success = r.Success, Message = r.Message, JsonPayload = JsonSerializer.Serialize(r, JsonOpts) };
+    }
+
     private static string Call(Action a, string msg) { a(); return msg; }
     private static IpcResponse Ok(IpcRequest r, string m) => new() { RequestId = r.RequestId, Success = true, Message = m };
     private static IpcResponse Fail(IpcRequest r, string m) => new() { RequestId = r.RequestId, Success = false, Message = m };
@@ -293,6 +342,39 @@ public sealed class RealtimeHostedWorker : BackgroundService
     private readonly RealtimeProtectionEngine _engine;
     public RealtimeHostedWorker(RealtimeProtectionEngine engine) => _engine = engine;
     protected override Task ExecuteAsync(CancellationToken stoppingToken) => _engine.RunAsync(stoppingToken);
+}
+
+public sealed class AdBlockerHostedWorker : BackgroundService
+{
+    private readonly IAdBlockerService _adBlocker;
+    private readonly ILogger<AdBlockerHostedWorker> _logger;
+    public AdBlockerHostedWorker(IAdBlockerService adBlocker, ILogger<AdBlockerHostedWorker> logger)
+    { _adBlocker = adBlocker; _logger = logger; }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            AdBlockPolicy pol = await _adBlocker.GetPolicyAsync(stoppingToken);
+            if (pol.SystemWideBlockingEnabled && !pol.IsPaused)
+            {
+                var r = await _adBlocker.SetSystemWideEnabledAsync(true, stoppingToken);
+                _logger.LogInformation("AdBlocker startup restore: {Success} {Msg}", r.Success, r.Message);
+            }
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken);
+                await _adBlocker.ReloadDnsRulesAsync(stoppingToken);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+        catch (Exception ex) { _logger.LogWarning(ex, "AdBlocker worker error."); }
+        finally
+        {
+            // Restore DNS cleanly on graceful service shutdown so internet connectivity is never stranded!
+            try { await _adBlocker.RestoreOriginalNetworkConfigAsync(CancellationToken.None); } catch { }
+        }
+    }
 }
 
 public sealed class SchedulerHostedWorker : BackgroundService
@@ -383,6 +465,8 @@ public static class Program
         {
             try
             {
+                WindowsDnsConfigurator dnsCfg = new(storage);
+                await dnsCfg.RestoreManagedDnsAsync(CancellationToken.None);
                 string hostsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "drivers", "etc", "hosts");
                 if (File.Exists(hostsPath))
                 {
@@ -439,6 +523,7 @@ public static class Program
             builder.Services.AddSingleton<IpcCommandDispatcher>();
             builder.Services.AddHostedService<IpcPipeServer>();
             builder.Services.AddHostedService<RealtimeHostedWorker>();
+            builder.Services.AddHostedService<AdBlockerHostedWorker>();
             builder.Services.AddHostedService<SchedulerHostedWorker>();
             builder.Services.AddHostedService<ParentalEnforcementWorker>();
 

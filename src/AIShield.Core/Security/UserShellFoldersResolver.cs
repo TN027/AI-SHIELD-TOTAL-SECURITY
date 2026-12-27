@@ -93,6 +93,76 @@ public static class UserShellFoldersResolver
         return dirs.ToList();
     }
 
+    public static IReadOnlyList<string> ResolveDocumentsFolders()
+    {
+        HashSet<string> dirs = new(StringComparer.OrdinalIgnoreCase);
+        if (!IsRunningAsSystemProfile())
+        {
+            TryAddDir(dirs, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+            string up = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (OperatingSystem.IsWindows())
+                TryAddShellFolder(dirs, Registry.CurrentUser, "Personal", up);
+            TryAddDir(dirs, Path.Combine(up, "Documents"));
+            TryAddDir(dirs, Path.Combine(up, "OneDrive", "Documents"));
+        }
+        else
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                foreach (var (sid, profilePath) in EnumerateLoadedInteractiveUsers())
+                {
+                    using RegistryKey? hk = TryOpenUserKey(sid);
+                    if (hk is not null) TryAddShellFolder(dirs, hk, "Personal", profilePath);
+                    if (!string.IsNullOrEmpty(profilePath))
+                    {
+                        TryAddDir(dirs, Path.Combine(profilePath, "Documents"));
+                        TryAddDir(dirs, Path.Combine(profilePath, "OneDrive", "Documents"));
+                    }
+                }
+            }
+            foreach (string profile in EnumerateDiskUserProfiles())
+            {
+                TryAddDir(dirs, Path.Combine(profile, "Documents"));
+                TryAddDir(dirs, Path.Combine(profile, "OneDrive", "Documents"));
+            }
+        }
+        return dirs.ToList();
+    }
+
+    public static IReadOnlyList<string> ResolveBrowserDownloadFolders()
+    {
+        HashSet<string> dirs = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string dl in ResolveDownloadsFolders()) dirs.Add(dl);
+        IEnumerable<string> profiles = IsRunningAsSystemProfile()
+            ? EnumerateDiskUserProfiles()
+            : [Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)];
+        foreach (string profile in profiles)
+        {
+            // Inspect Chrome/Edge/Brave Preferences for custom download.default_directory (read-only)
+            string[] prefFiles = [
+                Path.Combine(profile, @"AppData\Local\Google\Chrome\User Data\Default\Preferences"),
+                Path.Combine(profile, @"AppData\Local\Microsoft\Edge\User Data\Default\Preferences"),
+                Path.Combine(profile, @"AppData\Local\BraveSoftware\Brave-Browser\User Data\Default\Preferences")
+            ];
+            foreach (string pf in prefFiles)
+            {
+                if (!File.Exists(pf)) continue;
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(pf));
+                    if (doc.RootElement.TryGetProperty("download", out var dlObj) &&
+                        dlObj.TryGetProperty("default_directory", out var dirProp) &&
+                        dirProp.ValueKind == System.Text.Json.JsonValueKind.String)
+                    {
+                        TryAddDir(dirs, dirProp.GetString());
+                    }
+                }
+                catch { }
+            }
+        }
+        return dirs.ToList();
+    }
+
     public static IReadOnlyList<string> ResolveStartupFolders()
     {
         HashSet<string> dirs = new(StringComparer.OrdinalIgnoreCase);

@@ -401,6 +401,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IDatabaseHealthProvider>(sp => sp.GetRequiredService<SqliteDatabase>());
         services.AddSingleton<ISettingsStore, SqliteSettingsStore>();
         services.AddSingleton<IActivityRepository, SqliteActivityRepository>();
+        services.AddSingleton<IWaterReminderStore, SqliteWaterReminderStore>();
+        services.AddSingleton<IPendingNotificationStore, SqlitePendingNotificationStore>();
         services.AddSingleton<IParentalControlService, ParentalControlService>();
         services.AddSingleton<IScanHistoryRepository, SqliteScanHistoryRepository>();
         services.AddSingleton<IScanCacheRepository, SqliteScanCacheRepository>();

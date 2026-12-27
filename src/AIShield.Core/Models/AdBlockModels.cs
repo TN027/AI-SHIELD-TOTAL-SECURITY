@@ -4,7 +4,9 @@ public sealed class AdBlockPolicy
 {
     public bool AdBlockingEnabled { get; set; } = true;
     public bool TrackerBlockingEnabled { get; set; } = true;
+    public bool PhishingDomainBlockingEnabled { get; set; } = true;
     public bool SystemWideBlockingEnabled { get; set; }
+    public bool UseLocalDnsProxy { get; set; } = true;
     public bool RegionalFiltersEnabled { get; set; }
     public bool AnnoyanceCookieFilteringEnabled { get; set; }
     public bool IsPaused { get; set; }
@@ -12,7 +14,7 @@ public sealed class AdBlockPolicy
     public List<string> AllowedDomains { get; set; } = [];
     public List<string> CustomBlockedDomains { get; set; } = [];
     public DateTimeOffset? LastFilterUpdateUtc { get; set; }
-    public string FilterVersion { get; set; } = "Baseline v1.1";
+    public string FilterVersion { get; set; } = "Baseline v1.3";
     public bool DetailedBrowsingLogsEnabled { get; set; } = false;
 }
 
@@ -57,7 +59,22 @@ public sealed record AdBlockDashboardSnapshot(
     bool VpnOrSpecialNetworkDetected,
     string NetworkNotice,
     IReadOnlyList<AdBlockFilterListInfo> FilterLists,
-    IReadOnlyList<BrowserProtectionStatus> Browsers);
+    IReadOnlyList<BrowserProtectionStatus> Browsers,
+    bool DnsFilteringActive = false,
+    string FilteringMode = "Off",
+    string DnsCompatibilityStatus = "Not Active",
+    int UniqueBlockedDomainsCount = 0,
+    string UpstreamDnsSummary = "System default");
+
+public sealed record AdBlockTestResult(
+    bool Success,
+    string ProbeDomain,
+    bool WasBlocked,
+    string ResolvedAddress,
+    string AllowedProbeDomain,
+    bool AllowedResolvedCleanly,
+    long LatencyMs,
+    string Message);
 
 public sealed record FolderSizeSummary(string Name, string Path, long SizeBytes, long FileCount);
 

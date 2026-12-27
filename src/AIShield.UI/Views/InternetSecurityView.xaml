@@ -4,61 +4,63 @@
   <StackPanel>
     <TextBlock Text="Internet Security, Ad Blocker &amp; Firewall" Style="{StaticResource PageTitle}" Margin="0,0,0,10" />
     <TabControl Background="Transparent" BorderThickness="0">
-      <!-- 0: AI Shield Ad Blocker -->
-      <TabItem Header="AI Shield Ad Blocker">
+      <!-- 0: Extension-Free System-Wide Ad Blocker -->
+      <TabItem Header="System-Wide Ad Blocker">
         <StackPanel>
           <Border Style="{StaticResource Card}" Margin="0,0,0,10">
             <StackPanel>
               <DockPanel Margin="0,0,0,6">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                  <Button Content="Update Filters" Command="{Binding UpdateAdBlockFiltersCommand}" Style="{StaticResource PrimaryBtn}" Margin="0,0,6,0" />
-                  <Button Content="Refresh Status" Command="{Binding RefreshAdBlockCommand}" Style="{StaticResource SecondaryBtn}" />
+                  <Button Content="Enable Ad Blocker" Command="{Binding EnableSystemAdBlockCommand}" Style="{StaticResource GreenBtn}" Margin="0,0,6,0" />
+                  <Button Content="Disable" Command="{Binding DisableSystemAdBlockCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,6,0" />
+                  <Button Content="Test Ad Blocker" Command="{Binding TestAdBlockerCommand}" Style="{StaticResource PrimaryBtn}" />
                 </StackPanel>
                 <StackPanel>
-                  <TextBlock Text="AI Shield Ad Blocker &amp; Anti-Tracker" Style="{StaticResource CardTitle}" />
+                  <TextBlock Text="{Binding AdBlockModeText, StringFormat=System-Wide Ad Blocker — {0}}" Style="{StaticResource CardTitle}" />
                   <TextBlock Text="{Binding AdBlockSummaryText}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
                 </StackPanel>
               </DockPanel>
               <UniformGrid Columns="4" Margin="0,6,0,8">
-                <StackPanel><TextBlock Text="{Binding AdsBlockedCount}" FontSize="18" FontWeight="Bold" Foreground="#0788F5" /><TextBlock Text="Ads Blocked (events)" Style="{StaticResource Muted}" /></StackPanel>
-                <StackPanel><TextBlock Text="{Binding TrackersBlockedCount}" FontSize="18" FontWeight="Bold" Foreground="#48E329" /><TextBlock Text="Trackers Blocked" Style="{StaticResource Muted}" /></StackPanel>
-                <StackPanel><TextBlock Text="{Binding MaliciousBlockedCount}" FontSize="18" FontWeight="Bold" Foreground="#FF505A" /><TextBlock Text="Malicious / Phishing" Style="{StaticResource Muted}" /></StackPanel>
-                <StackPanel><TextBlock Text="{Binding AdBlockTotalDomains}" FontSize="18" FontWeight="Bold" Foreground="#FFB547" /><TextBlock Text="Loaded Domains" Style="{StaticResource Muted}" /></StackPanel>
+                <StackPanel><TextBlock Text="{Binding AdsBlockedCount}" FontSize="18" FontWeight="Bold" Foreground="#0788F5" /><TextBlock Text="Blocked Ad DNS Requests" Style="{StaticResource Muted}" FontSize="11" /></StackPanel>
+                <StackPanel><TextBlock Text="{Binding TrackersBlockedCount}" FontSize="18" FontWeight="Bold" Foreground="#48E329" /><TextBlock Text="Blocked Tracker Requests" Style="{StaticResource Muted}" FontSize="11" /></StackPanel>
+                <StackPanel><TextBlock Text="{Binding MaliciousBlockedCount}" FontSize="18" FontWeight="Bold" Foreground="#FF505A" /><TextBlock Text="Phishing / Malicious" Style="{StaticResource Muted}" FontSize="11" /></StackPanel>
+                <StackPanel><TextBlock Text="{Binding AdBlockTotalDomains}" FontSize="18" FontWeight="Bold" Foreground="#FFB547" /><TextBlock Text="Active Rule Domains" Style="{StaticResource Muted}" FontSize="11" /></StackPanel>
               </UniformGrid>
               <WrapPanel Margin="0,0,0,6">
                 <CheckBox Content="Ad Blocking" IsChecked="{Binding AdBlockPolicy.AdBlockingEnabled}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,14,4" />
                 <CheckBox Content="Tracker Blocking" IsChecked="{Binding AdBlockPolicy.TrackerBlockingEnabled}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,14,4" />
+                <CheckBox Content="Phishing Domains" IsChecked="{Binding AdBlockPolicy.PhishingDomainBlockingEnabled}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,14,4" />
                 <CheckBox Content="Regional (India) Filters" IsChecked="{Binding AdBlockPolicy.RegionalFiltersEnabled}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,14,4" />
-                <CheckBox Content="Cookie Banner Filter" IsChecked="{Binding AdBlockPolicy.AnnoyanceCookieFilteringEnabled}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,14,4" />
                 <CheckBox Content="Pause Protection" IsChecked="{Binding AdBlockPolicy.IsPaused}" Foreground="#FFB547" Margin="0,0,14,4" />
               </WrapPanel>
               <WrapPanel>
-                <Button Content="Save Filter Policy" Command="{Binding SaveAdBlockPolicyCommand}" Style="{StaticResource GreenBtn}" Margin="0,0,6,4" />
-                <Button Content="Enable System-Wide (Hosts)" Command="{Binding EnableSystemAdBlockCommand}" Style="{StaticResource PrimaryBtn}" Margin="0,0,6,4" />
-                <Button Content="Restore Original Network Config" Command="{Binding RestoreNetworkConfigCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,6,4" />
-                <Button Content="Install Extension" Command="{Binding OpenBrowserExtensionFolderCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,0,4" />
+                <Button Content="Save Policy" Command="{Binding SaveAdBlockPolicyCommand}" Style="{StaticResource PrimaryBtn}" Margin="0,0,6,4" />
+                <Button Content="Update Filters" Command="{Binding UpdateAdBlockFiltersCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,6,4" />
+                <Button Content="Restore Network Settings" Command="{Binding RestoreNetworkConfigCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,6,4" />
+                <Button Content="Refresh Status" Command="{Binding RefreshAdBlockCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,0,4" />
               </WrapPanel>
               <TextBlock Text="{Binding AdBlockNetworkNotice}" Style="{StaticResource Muted}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap" />
+              <TextBlock Text="No browser extension required. DNS filtering cannot block first-party ads served from an app's own domain or all video/YouTube ads." Style="{StaticResource Muted}" FontSize="10.5" Margin="0,3,0,0" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
 
           <UniformGrid Columns="2" Margin="0,0,0,10">
             <Border Style="{StaticResource Card}" Margin="0,0,5,0">
               <StackPanel>
-                <TextBlock Text="Installed Browsers &amp; Extension Status" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
-                <DataGrid ItemsSource="{Binding BrowserStatuses}" MaxHeight="130">
+                <TextBlock Text="Detected Browsers (No Extension Needed)" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
+                <DataGrid ItemsSource="{Binding BrowserStatuses}" MaxHeight="125">
                   <DataGrid.Columns>
                     <DataGridTextColumn Header="Browser" Binding="{Binding BrowserName}" Width="115" />
                     <DataGridTextColumn Header="Installed" Binding="{Binding IsInstalled}" Width="60" />
-                    <DataGridTextColumn Header="Status" Binding="{Binding AdProtectionStatus}" Width="*" />
+                    <DataGridTextColumn Header="Protection" Binding="{Binding AdProtectionStatus}" Width="*" />
                   </DataGrid.Columns>
                 </DataGrid>
               </StackPanel>
             </Border>
             <Border Style="{StaticResource Card}" Margin="5,0,0,0">
               <StackPanel>
-                <TextBlock Text="Filter Lists (Verified Open Licenses)" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
-                <DataGrid ItemsSource="{Binding AdBlockFilterLists}" MaxHeight="130">
+                <TextBlock Text="Active Open-Source Filter Lists" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
+                <DataGrid ItemsSource="{Binding AdBlockFilterLists}" MaxHeight="125">
                   <DataGrid.Columns>
                     <DataGridTextColumn Header="List" Binding="{Binding Name}" Width="140" />
                     <DataGridTextColumn Header="Domains" Binding="{Binding DomainCount}" Width="65" />
@@ -71,17 +73,17 @@
 
           <Border Style="{StaticResource Card}">
             <StackPanel>
-              <TextBlock Text="Custom Allowed / Blocked Websites" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
+              <TextBlock Text="Allowed / Blocked Domains &amp; Recent Blocked Requests" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
               <DockPanel Margin="0,0,0,6">
                 <Button DockPanel.Dock="Right" Content="Block Domain" Command="{Binding AddAdBlockDomainCommand}" Style="{StaticResource DangerBtn}" Margin="6,0,0,0" />
                 <Button DockPanel.Dock="Right" Content="Allow Domain" Command="{Binding AddAdAllowDomainCommand}" Style="{StaticResource SecondaryBtn}" Margin="6,0,0,0" />
                 <TextBox Text="{Binding NewAdDomainInput, UpdateSourceTrigger=PropertyChanged}" ToolTip="Enter domain (e.g. example.com)" />
               </DockPanel>
-              <DataGrid ItemsSource="{Binding AdBlockEvents}" MaxHeight="100">
+              <DataGrid ItemsSource="{Binding AdBlockEvents}" MaxHeight="110">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Time" Binding="{Binding TimestampUtc, StringFormat={}{0:g}}" Width="120" />
-                  <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="160" />
-                  <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="110" />
+                  <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="165" />
+                  <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="120" />
                   <DataGridTextColumn Header="Action" Binding="{Binding ActionTaken}" Width="*" />
                 </DataGrid.Columns>
               </DataGrid>

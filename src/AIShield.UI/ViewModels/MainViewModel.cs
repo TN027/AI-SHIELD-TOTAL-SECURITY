@@ -49,12 +49,15 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IStorageAnalyzerService _storageAnalyzer;
     private readonly IIpcClient _ipc;
     private readonly IProtectionSelfTestService? _selfTest;
+    private readonly NativeToastService? _toasts;
+    private readonly WaterReminderService? _water;
     private readonly ReportExportService _exporter;
     private readonly PrivacyDataService _privacy;
     private readonly TrayIconService _tray;
     private readonly HashSet<string> _seenServiceEventIds = [];
     private bool _serviceEventsSeeded;
     private System.Windows.Threading.DispatcherTimer? _servicePollTimer;
+    private System.Windows.Threading.DispatcherTimer? _waterTimer;
     private readonly SemaphoreSlim _dashboardLock = new(1, 1);
     private readonly SemaphoreSlim _toolsLock = new(1, 1);
     private readonly SemaphoreSlim _cleanerLock = new(1, 1);
@@ -72,7 +75,9 @@ public sealed partial class MainViewModel : ObservableObject
         IAdvancedSecurityService advanced, IDatabaseHealthProvider dbHealth,
         IAdBlockerService adBlocker, IStorageAnalyzerService storageAnalyzer,
         ReportExportService exporter, PrivacyDataService privacy, TrayIconService tray,
-        IProtectionSelfTestService? selfTest = null)
+        IProtectionSelfTestService? selfTest = null,
+        NativeToastService? toasts = null,
+        WaterReminderService? water = null)
     {
         _settingsStore = settingsStore; _scanner = scanner; _quarantine = quarantine; _ai = ai; _assistant = assistant;
         _updater = updater; _appUpdater = appUpdater; _cleaner = cleaner; _opt = opt; _firewall = firewall; _web = web;
@@ -80,8 +85,9 @@ public sealed partial class MainViewModel : ObservableObject
         _scanRepo = scanRepo; _scanCache = scanCache; _repairCounter = repairCounter; _defender = defender; _ipc = ipc;
         _healthCheck = healthCheck; _parental = parental; _advanced = advanced; _dbHealth = dbHealth;
         _adBlocker = adBlocker; _storageAnalyzer = storageAnalyzer;
-        _exporter = exporter; _privacy = privacy; _tray = tray; _selfTest = selfTest;
+        _exporter = exporter; _privacy = privacy; _tray = tray; _selfTest = selfTest; _toasts = toasts; _water = water;
         _scanner.ProgressChanged += (_, snap) => Dispatch(() => ApplyScanProgress(snap));
+        if (_water is not null) _water.StateChanged += () => Dispatch(() => _ = RefreshWaterAsync());
     }
 
     // Navigation & Shell
@@ -121,11 +127,12 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isSelfTestRunning;
     public string DatabasePathsText => $"Service DB (owned by AIShieldService): {AIShieldPaths.DatabasePath}\nUser DB (writable by you): {_dbHealth.DatabasePath}";
 
-    // Ad Blocker & Storage Analyzer (v1.1.0)
+    // Ad Blocker & Storage Analyzer (v1.3.0 extension-free DNS proxy)
     [ObservableProperty] private AdBlockPolicy _adBlockPolicy = new();
-    [ObservableProperty] private string _adBlockSummaryText = "Local Ad Blocker ready. Zero external analysis APIs.";
+    [ObservableProperty] private string _adBlockModeText = "OFF";
+    [ObservableProperty] private string _adBlockSummaryText = "Extension-free Local DNS Ad Blocker ready. Zero external analysis APIs.";
     [ObservableProperty] private string _adBlockNetworkNotice = "";
-    [ObservableProperty] private string _adBlockFilterVersionText = "Baseline v1.1";
+    [ObservableProperty] private string _adBlockFilterVersionText = "Baseline v1.3";
     [ObservableProperty] private int _adsBlockedCount;
     [ObservableProperty] private int _trackersBlockedCount;
     [ObservableProperty] private int _maliciousBlockedCount;
@@ -133,6 +140,17 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _newAdDomainInput = "";
     [ObservableProperty] private string _storageTargetPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     [ObservableProperty] private string _storageSummaryText = "Choose a drive or folder and click Analyze Storage.";
+
+    // Water Reminder & Local Hydration Tracking (v1.3.0)
+    [ObservableProperty] private WaterReminderSettings _waterSettings = new();
+    [ObservableProperty] private string _selectedWaterPreset = "1 hour";
+    [ObservableProperty] private string _waterCountdownText = "Off";
+    [ObservableProperty] private string _waterStatusMessage = "Optional wellness feature — runs independently of antivirus protection.";
+    [ObservableProperty] private string _hydrationProgressText = "Today: 0 / 2000 ml (0%)";
+    [ObservableProperty] private double _hydrationProgressPercent;
+    [ObservableProperty] private int _customWaterMl = 300;
+    public IReadOnlyList<string> WaterPresetLabels { get; } = ["15 minutes", "30 minutes", "45 minutes", "1 hour", "1 hour 30 minutes", "2 hours", "3 hours", "Custom"];
+    public ObservableCollection<HydrationLogEntry> HydrationEntries { get; } = [];
 
     // Home Protection Banner
     [ObservableProperty] private ProtectionHealthState _overallState = ProtectionHealthState.Unknown;
@@ -322,7 +340,9 @@ public sealed partial class MainViewModel : ObservableObject
         {
             await _scheduler.EnsureDefaultSchedulesAsync();
             await RefreshAllAsync();
+            await RefreshWaterAsync();
             StartServiceEventPoller();
+            StartWaterTimer();
             if (!string.IsNullOrWhiteSpace(startupScanPath))
             {
                 CustomScanPath = startupScanPath;
@@ -930,22 +950,46 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     public async Task RefreshAdBlockAsync()
     {
-        AdBlockPolicy = await _adBlocker.GetPolicyAsync();
-        var snap = await _adBlocker.GetDashboardSnapshotAsync();
+        AdBlockDashboardSnapshot? snap = null;
+        IReadOnlyList<AdBlockEventRecord>? events = null;
+        var polResp = await _ipc.SendAsync(new() { Command = IpcCommandType.GetAdBlockPolicy });
+        var jsonOpts = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        if (polResp.Success && !string.IsNullOrWhiteSpace(polResp.JsonPayload))
+        {
+            var svcPol = System.Text.Json.JsonSerializer.Deserialize<AdBlockPolicy>(polResp.JsonPayload, jsonOpts);
+            if (svcPol is not null) AdBlockPolicy = svcPol;
+            var stResp = await _ipc.SendAsync(new() { Command = IpcCommandType.GetAdBlockStatus });
+            if (stResp.Success && !string.IsNullOrWhiteSpace(stResp.JsonPayload))
+                snap = System.Text.Json.JsonSerializer.Deserialize<AdBlockDashboardSnapshot>(stResp.JsonPayload, jsonOpts);
+            var evResp = await _ipc.SendAsync(new() { Command = IpcCommandType.GetAdBlockEvents, IntValue = 50 });
+            if (evResp.Success && !string.IsNullOrWhiteSpace(evResp.JsonPayload))
+                events = System.Text.Json.JsonSerializer.Deserialize<List<AdBlockEventRecord>>(evResp.JsonPayload, jsonOpts);
+        }
+        else
+        {
+            AdBlockPolicy = await _adBlocker.GetPolicyAsync();
+        }
+        snap ??= await _adBlocker.GetDashboardSnapshotAsync();
+        events ??= await _adBlocker.GetRecentEventsAsync(50);
+
         AdsBlockedCount = snap.AdsBlockedCount; TrackersBlockedCount = snap.TrackersBlockedCount; MaliciousBlockedCount = snap.MaliciousBlockedCount;
         AdBlockTotalDomains = snap.TotalRuleDomains; AdBlockFilterVersionText = snap.FilterVersion;
-        AdBlockNetworkNotice = snap.NetworkNotice;
-        AdBlockSummaryText = $"Browser Ext: {(snap.BrowserExtensionActive ? "Active" : "Manual Load Needed")} • System-Wide Hosts: {(snap.SystemWideActive ? "Active" : "Off")} • {snap.TotalRuleDomains:N0} domain rule(s) • {snap.FilterVersion}";
+        AdBlockModeText = snap.SystemWideActive ? $"ON ({snap.FilteringMode})" : "OFF";
+        AdBlockNetworkNotice = snap.DnsCompatibilityStatus;
+        AdBlockSummaryText = $"Engine: {snap.FilteringMode} • Unique blocked domains: {snap.UniqueBlockedDomainsCount} • Upstreams: {snap.UpstreamDnsSummary} • {snap.FilterVersion}";
         Replace(BrowserStatuses, snap.Browsers);
         Replace(AdBlockFilterLists, snap.FilterLists);
-        Replace(AdBlockEvents, await _adBlocker.GetRecentEventsAsync(50));
+        Replace(AdBlockEvents, events);
+        _tray.UpdateToggles(snap.SystemWideActive, WaterSettings.Enabled, WaterSettings.IsPaused);
     }
 
     [RelayCommand]
     public async Task SaveAdBlockPolicyAsync()
     {
-        var r = await _adBlocker.SavePolicyAsync(AdBlockPolicy);
-        StatusBanner = r.Message;
+        var jsonOpts = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        var svcResp = await _ipc.SendAsync(new() { Command = IpcCommandType.SaveAdBlockPolicy, JsonPayload = System.Text.Json.JsonSerializer.Serialize(AdBlockPolicy, jsonOpts) });
+        if (svcResp.Success) StatusBanner = svcResp.Message;
+        else StatusBanner = (await _adBlocker.SavePolicyAsync(AdBlockPolicy)).Message;
         await RefreshAdBlockAsync();
     }
 
@@ -953,25 +997,54 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task UpdateAdBlockFiltersAsync()
     {
         AdBlockSummaryText = "Updating verified open-source filter lists...";
-        var r = await _adBlocker.UpdateFilterListsAsync();
-        StatusBanner = r.Message;
+        var svcResp = await _ipc.SendAsync(new() { Command = IpcCommandType.UpdateAdBlockFilters });
+        StatusBanner = svcResp.Success ? svcResp.Message : (await _adBlocker.UpdateFilterListsAsync()).Message;
         await RefreshAdBlockAsync();
     }
 
     [RelayCommand]
     public async Task EnableSystemAdBlockAsync()
     {
-        var r = await _adBlocker.ApplySystemWideHostsAsync(true);
-        StatusBanner = r.Message;
+        AdBlockSummaryText = "Starting extension-free local DNS filter via AIShieldService...";
+        var svcResp = await _ipc.SendAsync(new() { Command = IpcCommandType.SetAdBlockerEnabled, BoolValue = true });
+        if (svcResp.Success) StatusBanner = svcResp.Message;
+        else
+        {
+            var local = await _adBlocker.SetSystemWideEnabledAsync(true);
+            StatusBanner = $"{local.Message}";
+        }
         await RefreshAdBlockAsync();
+    }
+
+    [RelayCommand]
+    public async Task DisableSystemAdBlockAsync()
+    {
+        var svcResp = await _ipc.SendAsync(new() { Command = IpcCommandType.SetAdBlockerEnabled, BoolValue = false });
+        StatusBanner = svcResp.Success ? svcResp.Message : (await _adBlocker.SetSystemWideEnabledAsync(false)).Message;
+        await RefreshAdBlockAsync();
+    }
+
+    [RelayCommand]
+    public async Task TestAdBlockerAsync()
+    {
+        var svcResp = await _ipc.SendAsync(new() { Command = IpcCommandType.TestAdBlocker });
+        if (!string.IsNullOrWhiteSpace(svcResp.Message)) StatusBanner = svcResp.Message;
+        else StatusBanner = (await _adBlocker.TestAdBlockerAsync()).Message;
+        AdBlockSummaryText = StatusBanner;
     }
 
     [RelayCommand]
     public async Task RestoreNetworkConfigAsync()
     {
-        var r = await _adBlocker.RestoreOriginalNetworkConfigAsync();
-        StatusBanner = r.Message;
+        var svcResp = await _ipc.SendAsync(new() { Command = IpcCommandType.RestoreAdBlockNetwork });
+        StatusBanner = svcResp.Success ? svcResp.Message : (await _adBlocker.RestoreOriginalNetworkConfigAsync()).Message;
         await RefreshAdBlockAsync();
+    }
+
+    public async Task ToggleAdBlockerFromTrayAsync()
+    {
+        if (AdBlockPolicy.SystemWideBlockingEnabled) await DisableSystemAdBlockAsync();
+        else await EnableSystemAdBlockAsync();
     }
 
     [RelayCommand]
@@ -1389,9 +1462,32 @@ public sealed partial class MainViewModel : ObservableObject
     {
         try
         {
+            var jsonOpts = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+            // 1. Dequeue persistent native notification queue from AIShieldService (real threats & phishing blocks)
+            var notifResp = await _ipc.SendAsync(new() { Command = IpcCommandType.GetPendingNotifications, IntValue = 20 });
+            if (notifResp.Success && !string.IsNullOrWhiteSpace(notifResp.JsonPayload))
+            {
+                var queued = System.Text.Json.JsonSerializer.Deserialize<List<PendingUserNotification>>(notifResp.JsonPayload, jsonOpts);
+                if (queued is { Count: > 0 })
+                {
+                    foreach (var n in queued)
+                    {
+                        if (!Settings.NotificationsEnabled) continue;
+                        if (n.Kind == "PhishingBlocked" && _toasts is not null)
+                            _toasts.ShowPhishingToast(n.Target ?? "blocked domain", n.ThreatName ?? "Phishing");
+                        else if (_toasts is not null)
+                            _toasts.ShowThreatToast(n.Title, n.ThreatName ?? n.Message, n.Engine ?? "AI Shield", n.Target ?? "", n.ActionTaken ?? "Review required");
+                        else
+                            _tray.ShowNotification(n.Title, n.Message, System.Windows.Forms.ToolTipIcon.Error, true);
+                    }
+                    await RefreshDashboardAsync();
+                }
+            }
+
+            // 2. Also keep activity/USB refresh in sync
             var resp = await _ipc.SendAsync(new() { Command = IpcCommandType.GetRecentEvents, IntValue = 15 });
             if (!resp.Success || string.IsNullOrWhiteSpace(resp.JsonPayload)) return;
-            var events = System.Text.Json.JsonSerializer.Deserialize<List<ActivityLogEntry>>(resp.JsonPayload, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+            var events = System.Text.Json.JsonSerializer.Deserialize<List<ActivityLogEntry>>(resp.JsonPayload, jsonOpts);
             if (events is null || events.Count == 0) return;
 
             if (!_serviceEventsSeeded)
@@ -1406,22 +1502,136 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 if (!_seenServiceEventIds.Add(ev.Id)) continue;
                 if (ev.Category is ActivityCategory.RealTime or ActivityCategory.Quarantine or ActivityCategory.Usb)
-                {
                     refresh = true;
-                    if (Settings.NotificationsEnabled && ev.Severity >= ActivitySeverity.Info)
-                    {
-                        var icon = ev.Severity >= ActivitySeverity.Critical
-                            ? System.Windows.Forms.ToolTipIcon.Error
-                            : ev.Severity == ActivitySeverity.Warning
-                                ? System.Windows.Forms.ToolTipIcon.Warning
-                                : System.Windows.Forms.ToolTipIcon.Info;
-                        _tray.ShowNotification(ev.Title, ev.Details, icon, force: ev.Severity >= ActivitySeverity.Warning);
-                    }
-                }
             }
             if (refresh) await RefreshDashboardAsync();
         }
         catch { }
+    }
+
+    // ---- WATER REMINDER & HYDRATION TRACKING ----
+    private void StartWaterTimer()
+    {
+        if (_waterTimer is not null || _water is null) return;
+        Dispatch(() =>
+        {
+            _waterTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _waterTimer.Tick += async (_, _) =>
+            {
+                WaterCountdownText = WaterReminderService.FormatCountdown(WaterSettings.NextReminderUtc, WaterSettings.Enabled, WaterSettings.IsPaused);
+                if (WaterSettings.Enabled && !WaterSettings.IsPaused)
+                    await _water.TickAsync();
+            };
+            _waterTimer.Start();
+        });
+    }
+
+    public async Task RefreshWaterAsync()
+    {
+        if (_water is null) return;
+        WaterSettings = await _water.LoadSettingsAsync();
+        SelectedWaterPreset = WaterSettings.IntervalMinutes switch
+        {
+            15 => "15 minutes", 30 => "30 minutes", 45 => "45 minutes",
+            60 => "1 hour", 90 => "1 hour 30 minutes", 120 => "2 hours", 180 => "3 hours", _ => "Custom"
+        };
+        WaterCountdownText = WaterReminderService.FormatCountdown(WaterSettings.NextReminderUtc, WaterSettings.Enabled, WaterSettings.IsPaused);
+        var sum = await _water.GetTodaySummaryAsync();
+        HydrationProgressText = $"Today: {sum.TotalMl} / {sum.GoalMl} ml ({sum.ProgressPercent:0.#}%)";
+        HydrationProgressPercent = sum.ProgressPercent;
+        Replace(HydrationEntries, sum.Entries);
+        _tray.UpdateToggles(AdBlockPolicy.SystemWideBlockingEnabled, WaterSettings.Enabled, WaterSettings.IsPaused);
+    }
+
+    partial void OnSelectedWaterPresetChanged(string value)
+    {
+        int? mins = value switch
+        {
+            "15 minutes" => 15, "30 minutes" => 30, "45 minutes" => 45,
+            "1 hour" => 60, "1 hour 30 minutes" => 90, "2 hours" => 120, "3 hours" => 180, _ => null
+        };
+        if (mins.HasValue) { WaterSettings.IntervalMinutes = mins.Value; WaterSettings.CustomHours = mins.Value / 60; WaterSettings.CustomMinutes = mins.Value % 60; }
+    }
+
+    [RelayCommand]
+    public async Task SaveWaterSettingsAsync()
+    {
+        if (_water is null) return;
+        var errs = WaterSettings.Validate();
+        if (errs.Count > 0) { WaterStatusMessage = $"Invalid settings: {string.Join(" ", errs)}"; return; }
+        WaterSettings.NextReminderUtc = WaterSettings.Enabled ? DateTimeOffset.UtcNow.AddMinutes(WaterSettings.IntervalMinutes) : null;
+        await _water.SaveSettingsAsync(WaterSettings);
+        WaterStatusMessage = WaterSettings.Enabled ? $"Saved — next reminder in {WaterSettings.IntervalMinutes} min." : "Water reminders disabled.";
+        await RefreshWaterAsync();
+    }
+
+    [RelayCommand]
+    public async Task ApplyCustomWaterIntervalAsync()
+    {
+        int total = Math.Clamp(WaterSettings.CustomHours, 0, 12) * 60 + Math.Clamp(WaterSettings.CustomMinutes, 0, 59);
+        if (total < 1) { WaterStatusMessage = "Custom interval must be at least 1 minute."; return; }
+        WaterSettings.IntervalMinutes = total;
+        SelectedWaterPreset = "Custom";
+        await SaveWaterSettingsAsync();
+    }
+
+    [RelayCommand]
+    public async Task TogglePauseWaterAsync()
+    {
+        if (_water is null) return;
+        WaterSettings.IsPaused = !WaterSettings.IsPaused;
+        await _water.SaveSettingsAsync(WaterSettings);
+        WaterStatusMessage = WaterSettings.IsPaused ? "Water reminders paused." : "Water reminders resumed.";
+        await RefreshWaterAsync();
+    }
+
+    public async Task ToggleWaterFromTrayAsync()
+    {
+        WaterSettings.Enabled = !WaterSettings.Enabled;
+        await SaveWaterSettingsAsync();
+    }
+
+    [RelayCommand] public void TestWaterSound() { _toasts?.PlayWaterSound(WaterSettings.SoundVolumePercent); WaterStatusMessage = $"Played water droplet WAV at {WaterSettings.SoundVolumePercent}% volume."; }
+
+    [RelayCommand]
+    public void TestWaterNotification()
+    {
+        if (_toasts is null) return;
+        var (_, st) = _toasts.ShowWaterToast(WaterSettings.SoundEnabled, WaterSettings.SoundVolumePercent);
+        WaterStatusMessage = st;
+    }
+
+    [RelayCommand] public Task AddWater150Async() => AddWaterAmountAsync(150, "Quick +150 ml");
+    [RelayCommand] public Task AddWater200Async() => AddWaterAmountAsync(200, "Quick +200 ml");
+    [RelayCommand] public Task AddWater250Async() => AddWaterAmountAsync(250, "Quick +250 ml");
+    [RelayCommand] public Task AddWater500Async() => AddWaterAmountAsync(500, "Quick +500 ml");
+    [RelayCommand] public Task AddCustomWaterAsync() => AddWaterAmountAsync(Math.Clamp(CustomWaterMl, 10, 5000), "Custom");
+
+    private async Task AddWaterAmountAsync(int ml, string src)
+    {
+        if (_water is null) return;
+        await _water.RecordDrinkAsync(ml, src);
+        WaterStatusMessage = $"Recorded +{ml} ml ({src}).";
+        await RefreshWaterAsync();
+    }
+
+    [RelayCommand]
+    public async Task UndoWaterAsync()
+    {
+        if (_water is null) return;
+        bool ok = await _water.UndoLastAsync();
+        WaterStatusMessage = ok ? "Undid last hydration entry." : "No hydration entry to undo today.";
+        await RefreshWaterAsync();
+    }
+
+    [RelayCommand]
+    public async Task ResetWaterTodayAsync()
+    {
+        if (_water is null) return;
+        if (System.Windows.MessageBox.Show("Reset all recorded water intake for today?", "Confirm Reset", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        await _water.ResetTodayAsync();
+        WaterStatusMessage = "Today's hydration intake reset.";
+        await RefreshWaterAsync();
     }
 
     public async Task PersistWindowBoundsAsync(double width, double height, double left, double top)

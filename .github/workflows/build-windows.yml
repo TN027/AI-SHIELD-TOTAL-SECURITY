@@ -264,17 +264,17 @@ jobs:
             > **Preview / Unsigned Build Notice:** `SIGNING_STATUS.txt` marks this release as `UNSIGNED`. Verify `SHA256SUMS.txt` before running `AIShieldSetup.exe`.
 
             ### Highlights
-            - **Critical Antivirus Detection Fixes (v1.2.0):** Fixed empty-`ProgramData` definitions shadowing `%LocalAppData%` CVDs, fixed YARA 4.6.0 Win64 `--scan-list` UTF-16LE no-BOM encoding bug, fixed `AIShieldService` (`LocalSystem`) real-time user-folder resolution (including OneDrive Desktop), proper ClamAV exit-code `0`/`1`/`2` & error propagation, EICAR trailing-whitespace spec tolerance, shared IPC definition updates (`6m` timeout), and live tray notification polling.
-            - **Validated Local ML.NET Classifier (`AIShield-ClaMP-MLNet-SDCA` v1.2.0):** 5.2 KB SHA-256-verified model trained offline on `ClaMP_Integrated-5184.csv` (CC BY 4.0, 5,210 real PE samples; 95.11% acc, 94.75% prec, 95.96% recall, 0.984 AUC, 5.82% FPR `@0.50`, 0/55 Win11 benign FP). Advisory only — never auto-deletes solely on AI score.
-            - **Built-In 12-Point Protection Self-Test (`Settings -> Self-Test`)** reporting honest `PASS` / `FAIL` / `UNAVAILABLE` / `NOT VERIFIED`.
-            - **Zero External Analysis APIs** (no API keys, accounts, ads, subscriptions, or telemetry).
-            - **ClamAV 1.5.5 + FreshClam**, **YARA 4.6.0**, **Microsoft Defender**, **Real-Time Monitoring**, **Smart Incremental Scan**, **Quarantine (`.asq`)**.
-            - **Split SQLite Architecture (schema v3):** Hardened `SYSTEM`/Admin-only `%ProgramData%\AIShield\Database\security.db` & `Quarantine\` + per-user writable `%LocalAppData%\AIShield\Database\user.db`.
-            - **AI Shield Ad Blocker & Anti-Phishing** + MV3 browser extension (`browser-extension/`), **Family Protection & Parental Control**, **PC Health Checkup**, **Advanced Cleaner**, **Storage Analyzer & SHA-256 Duplicate Finder**.
+            - **Persistent Real-Time Protection & Fast `clamd` Engine (v1.3.0):** Loopback-only `clamd.exe` daemon (`127.0.0.1` `zINSTREAM\0`) with `clamscan` fallback, `UserShellFoldersResolver` (Downloads, Browser Downloads, Desktop/Documents incl. OneDrive, Temp, Startup, USB), `.crdownload`/`.part` deferral, symlink guards, 60 s reconciliation sweeps, and overflow-triggered reconciliation.
+            - **Extension-Free System-Wide Ad & Phishing Blocker:** Loopback RFC 1035 UDP DNS filter (`127.0.0.1:53` / `[::1]:53`) with zero browser extension required, EasyList/EasyPrivacy/Peter Lowe/Indian regional domain filters, allowlist & captive-portal bypasses, VPN/enterprise DoH detection, reversible per-adapter DNS backup & restore (`--cleanup-network`), `Test Ad Blocker` self-probe, and real DNS query counters.
+            - **Native Windows Toast Notifications & Per-User Tray Agent:** Session-0-safe notification bridge for `AI Shield — Threat Detected`, `Dangerous Website Blocked`, and `Time to Drink Water!` with action buttons and upgraded tray toggles (`Ad Blocker ON/OFF`, `Water Reminder ON/OFF`, `Pause`).
+            - **Water Reminder & Local Hydration Tracking (`Settings -> Water Reminder`):** Optional independent wellness feature with custom/preset intervals (`15m`–`3h`), active days, quiet hours, snooze/skip/pause, live countdown, original offline WAV droplet sound (`0–100%` volume), blue droplet icon, and local intake tracking (zero auto-record).
+            - **Validated Local ML.NET Classifier (`AIShield-ClaMP-MLNet-SDCA` v1.2.0):** 5.2 KB SHA-256-verified model (CC BY 4.0, 95.11% acc, 0.984 AUC, 0/55 Win11 benign FP). Advisory only.
+            - **Built-In 12-Point Protection Self-Test (`Settings -> Self-Test`)** & **SQLite Schema v4** (split `security.db`/`user.db`, hardened ACLs).
 
             ### Known Limitations
-            - `AIShield-ClaMP-MLNet-SDCA` uses the 1992–2012 ClaMP dataset (CC BY 4.0); complements signature engines and never auto-deletes alone. (`cycloevan/ember-model` 2,568-feature ONNX remains unbundled.)
-            - Browser extension requires manual load (`Developer mode -> Load unpacked`).
+            - DNS-based ad blocking cannot remove first-party ads served from an app's own domain or all YouTube/video ads; browser Secure DNS (DoH) or VPNs may bypass local DNS.
+            - User-mode real-time monitoring cannot guarantee kernel pre-execution blocking; keep Microsoft Defender enabled.
+            - `AIShield-ClaMP-MLNet-SDCA` uses the 1992–2012 ClaMP dataset (CC BY 4.0); complements signature engines and never auto-deletes alone.
             - Unsigned EXE triggers standard Windows SmartScreen warnings.
           files: |
             flat-release/AIShieldSetup.exe

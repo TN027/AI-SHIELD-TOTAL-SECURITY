@@ -24,13 +24,16 @@ public sealed partial class ClamAvEngine : IBatchScannerEngine
 {
     private readonly AIShieldStorageOptions _storage;
     private readonly ILogger<ClamAvEngine> _logger;
+    private readonly ClamAvDaemonClient? _daemon;
     private volatile string? _lastBatchError;
 
-    public ClamAvEngine(AIShieldStorageOptions storage, ILogger<ClamAvEngine> logger) { _storage = storage; _logger = logger; }
+    public ClamAvEngine(AIShieldStorageOptions storage, ILogger<ClamAvEngine> logger, ClamAvDaemonClient? daemon = null)
+    { _storage = storage; _logger = logger; _daemon = daemon; }
 
     public DetectionEngine Engine => DetectionEngine.ClamAV;
     public string Name => "ClamAV";
     public string? LastBatchError => _lastBatchError;
+    public bool IsDaemonRunning => _daemon?.IsRunning == true;
 
     public string? FindExecutablePath()
     {
@@ -67,6 +70,16 @@ public sealed partial class ClamAvEngine : IBatchScannerEngine
 
     public async Task<ScanFinding?> ScanFileAsync(string filePath, AppSettings settings, CancellationToken cancellationToken = default)
     {
+        // Fast path: persistent loopback clamd daemon (milliseconds vs reloading 112 MB CVDs!)
+        if (_daemon is not null && HasDatabaseFiles())
+        {
+            var (handled, finding, err) = await _daemon.ScanFileViaInstreamAsync(filePath, cancellationToken);
+            if (handled)
+            {
+                _lastBatchError = err;
+                return finding;
+            }
+        }
         var map = await ScanBatchAsync([filePath], settings, cancellationToken);
         return map.TryGetValue(filePath, out ScanFinding? f) ? f : null;
     }

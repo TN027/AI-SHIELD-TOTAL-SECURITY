@@ -176,7 +176,8 @@ public enum ActivityCategory
     HealthCheck = 14,
     ParentalControl = 15,
     ExploitProtection = 16,
-    OfflineScan = 17
+    OfflineScan = 17,
+    WaterReminder = 18
 }
 
 public enum ActivitySeverity
@@ -227,5 +228,14 @@ public enum IpcCommandType
     GetParentalPolicy = 20,
     SaveParentalPolicy = 21,
     VerifyParentalPin = 22,
-    RunSelfTest = 23
+    RunSelfTest = 23,
+    GetPendingNotifications = 24,
+    GetAdBlockStatus = 25,
+    SetAdBlockerEnabled = 26,
+    UpdateAdBlockFilters = 27,
+    RestoreAdBlockNetwork = 28,
+    TestAdBlocker = 29,
+    GetAdBlockPolicy = 30,
+    SaveAdBlockPolicy = 31,
+    GetAdBlockEvents = 32
 }

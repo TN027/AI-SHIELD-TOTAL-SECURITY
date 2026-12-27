@@ -84,6 +84,10 @@ public sealed class NamedPipeIpcClient : IIpcClient
             TimeSpan timeout = request.Command switch
             {
                 IpcCommandType.TriggerDefinitionUpdate => TimeSpan.FromMinutes(6),
+                IpcCommandType.UpdateAdBlockFilters => TimeSpan.FromMinutes(3),
+                IpcCommandType.SetAdBlockerEnabled => TimeSpan.FromSeconds(30),
+                IpcCommandType.RestoreAdBlockNetwork => TimeSpan.FromSeconds(30),
+                IpcCommandType.TestAdBlocker => TimeSpan.FromSeconds(15),
                 IpcCommandType.RunSelfTest => TimeSpan.FromSeconds(150),
                 _ => TimeSpan.FromSeconds(5)
             };
@@ -106,6 +110,9 @@ public sealed class TrayIconService : IDisposable
 {
     private readonly NotifyIcon _icon;
     private readonly ToolStripMenuItem _statusItem;
+    private readonly ToolStripMenuItem _adBlockItem;
+    private readonly ToolStripMenuItem _waterItem;
+    private readonly ToolStripMenuItem _waterPauseItem;
     private DateTimeOffset _lastNotif = DateTimeOffset.MinValue;
 
     public event Action? OpenRequested;
@@ -113,12 +120,18 @@ public sealed class TrayIconService : IDisposable
     public event Action? FullScanRequested;
     public event Action? CheckUpdatesRequested;
     public event Action? QuarantineRequested;
+    public event Action? ToggleAdBlockerRequested;
+    public event Action? ToggleWaterReminderRequested;
+    public event Action? PauseWaterReminderRequested;
     public event Action? SettingsRequested;
     public event Action? ExitUiRequested;
 
     public TrayIconService()
     {
         _statusItem = new("Status: Initializing...") { Enabled = false };
+        _adBlockItem = new("Ad Blocker: OFF", null, (_, _) => ToggleAdBlockerRequested?.Invoke());
+        _waterItem = new("Water Reminder: OFF", null, (_, _) => ToggleWaterReminderRequested?.Invoke());
+        _waterPauseItem = new("Pause Water Reminders", null, (_, _) => PauseWaterReminderRequested?.Invoke());
         ContextMenuStrip menu = new();
         menu.Items.Add("Open AI Shield", null, (_, _) => OpenRequested?.Invoke());
         menu.Items.Add(new ToolStripSeparator());
@@ -128,6 +141,11 @@ public sealed class TrayIconService : IDisposable
         menu.Items.Add("Full PC Scan", null, (_, _) => FullScanRequested?.Invoke());
         menu.Items.Add("Check for Updates", null, (_, _) => CheckUpdatesRequested?.Invoke());
         menu.Items.Add("Open Quarantine", null, (_, _) => QuarantineRequested?.Invoke());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(_adBlockItem);
+        menu.Items.Add(_waterItem);
+        menu.Items.Add(_waterPauseItem);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Settings", null, (_, _) => SettingsRequested?.Invoke());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit Interface", null, (_, _) => ExitUiRequested?.Invoke());
@@ -149,6 +167,14 @@ public sealed class TrayIconService : IDisposable
         string shortText = text.Length > 42 ? text[..42] : text;
         _icon.Text = $"{AIShieldPaths.ShortName} — {shortText}";
         _statusItem.Text = $"Status: {text}";
+    }
+
+    public void UpdateToggles(bool adBlockOn, bool waterOn, bool waterPaused)
+    {
+        _adBlockItem.Text = adBlockOn ? "Ad Blocker: ON (click to turn OFF)" : "Ad Blocker: OFF (click to turn ON)";
+        _waterItem.Text = waterOn ? "Water Reminder: ON (click to disable)" : "Water Reminder: OFF (click to enable)";
+        _waterPauseItem.Text = waterPaused ? "Resume Water Reminders" : "Pause Water Reminders";
+        _waterPauseItem.Enabled = waterOn;
     }
 
     public void ShowNotification(string title, string message, ToolTipIcon icon = ToolTipIcon.Info, bool force = false)

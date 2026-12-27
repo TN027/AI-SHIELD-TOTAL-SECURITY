@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.3.0] — 2026-12-27
+### Added
+- **Persistent Loopback `clamd` Engine (`ClamAvDaemonClient`):** Runs bundled `clamd.exe` strictly on `127.0.0.1` (`zINSTREAM\0` protocol) for millisecond real-time scans without reloading ~112 MB of CVDs per file, with clean fallback to `clamscan.exe`.
+- **Upgraded Real-Time Protection (`RealtimeProtectionEngine`):** Monitors real user `Downloads`, `BrowserDownloads`, `Desktop` (incl. OneDrive), `Documents` (incl. OneDrive), `Temp`, `Startup`, `CommonStartup`, configured folders, and removable drives. Adds incomplete download deferral (`.crdownload`/`.part`), symlink/junction guards, 60-second periodic reconciliation sweeps, overflow-triggered reconciliation, and persistent `pending_notifications` queue delivery.
+- **Extension-Free System-Wide Ad & Phishing Blocker (`LocalDnsFilterServer` + `WindowsDnsConfigurator`):** Loopback RFC 1035 UDP DNS filter (`127.0.0.1:53` / `[::1]:53`) with zero browser extension required, EasyList/EasyPrivacy/Peter Lowe/Indian regional domain loading, allowlist & captive-portal safety bypasses, VPN/enterprise DoH detection, reversible per-adapter DNS backup & restore (also runs on `--cleanup-network`), `Test Ad Blocker` self-probe, and real DNS query counters.
+- **Native Windows Toast Notifications & Per-User Tray Agent (`NativeToastService`):** Session-0-safe notification bridge using `Windows.UI.Notifications` for `AI Shield — Threat Detected`, `Dangerous Website Blocked`, and `Time to Drink Water!` with action buttons and upgraded system tray toggles (`Ad Blocker ON/OFF`, `Water Reminder ON/OFF`, `Pause Water Reminders`).
+- **Water Reminder & Local Hydration Tracking (`Settings → Water Reminder`):** Master toggle, presets (`15m`–`3h`) + custom hours/minutes, active days, start/end window, quiet hours, snooze/skip/pause, live countdown, original synthesized offline WAV droplet sound (`0–100%` volume), blue droplet PNG icon, configurable goal/glass size, quick add (`150`/`200`/`250`/`500` ml + custom), undo last, and reset today (zero auto-record).
+
+### Security
+- **SQLite Schema v4:** Added `water_reminder_settings`, `hydration_logs`, and `pending_notifications` tables while preserving split `security.db`/`user.db` ownership and hardened ACLs.
+
 ## [1.2.0] — 2026-12-27
 ### Fixed (Critical Antivirus Detection Release)
 - **Split-Brain Definitions Fallback (`AIShieldStorageOptions`):** Fixed the root cause where an empty `C:\ProgramData\AIShield\Definitions` directory (containing only `parental_browser_rules.json`) shadowed valid ClamAV `.cvd` databases in `%LocalAppData%\AIShield\Definitions`, causing ClamAV to be silently skipped in scans and updates to report `Not downloaded`.

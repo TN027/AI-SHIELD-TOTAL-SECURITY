@@ -123,6 +123,83 @@
         </Border>
       </TabItem>
 
+      <TabItem Header="Water Reminder">
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <DockPanel Margin="0,0,0,8">
+              <Image DockPanel.Dock="Left" Source="pack://application:,,,/Assets/water_droplet.png" Width="34" Height="34" Margin="0,0,10,0" VerticalAlignment="Center" />
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Next: " Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding WaterCountdownText}" FontWeight="Bold" Foreground="#0788F5" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <Button Content="Save Water Settings" Command="{Binding SaveWaterSettingsCommand}" Style="{StaticResource GreenBtn}" />
+              </StackPanel>
+              <StackPanel>
+                <CheckBox Content="Water Reminder — ON / OFF (runs in background tray)" IsChecked="{Binding WaterSettings.Enabled}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" />
+                <TextBlock Text="{Binding WaterStatusMessage}" Style="{StaticResource Muted}" FontSize="11" />
+              </StackPanel>
+            </DockPanel>
+            <WrapPanel Margin="0,0,0,6">
+              <TextBlock Text="Preset interval: " Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+              <ComboBox ItemsSource="{Binding WaterPresetLabels}" SelectedItem="{Binding SelectedWaterPreset}" Width="145" Margin="0,0,12,0" />
+              <TextBlock Text="Custom h/m: " Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,4,0" />
+              <TextBox Text="{Binding WaterSettings.CustomHours}" Width="38" Margin="0,0,4,0" ToolTip="Hours" />
+              <TextBox Text="{Binding WaterSettings.CustomMinutes}" Width="38" Margin="0,0,10,0" ToolTip="Minutes" />
+              <Button Content="Apply Custom" Command="{Binding ApplyCustomWaterIntervalCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,0" />
+              <Button Content="Pause / Resume" Command="{Binding TogglePauseWaterCommand}" Style="{StaticResource SecondaryBtn}" />
+            </WrapPanel>
+            <WrapPanel Margin="0,0,0,6">
+              <TextBlock Text="Start: " Style="{StaticResource Muted}" VerticalAlignment="Center" />
+              <TextBox Text="{Binding WaterSettings.StartTime}" Width="58" Margin="4,0,10,0" />
+              <TextBlock Text="End: " Style="{StaticResource Muted}" VerticalAlignment="Center" />
+              <TextBox Text="{Binding WaterSettings.EndTime}" Width="58" Margin="4,0,10,0" />
+              <TextBlock Text="Snooze m: " Style="{StaticResource Muted}" VerticalAlignment="Center" />
+              <TextBox Text="{Binding WaterSettings.SnoozeMinutes}" Width="40" Margin="4,0,10,0" />
+              <CheckBox Content="Quiet hours" IsChecked="{Binding WaterSettings.QuietHoursEnabled}" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,6,0" />
+              <TextBox Text="{Binding WaterSettings.QuietStart}" Width="54" Margin="0,0,3,0" />
+              <TextBox Text="{Binding WaterSettings.QuietEnd}" Width="54" />
+            </WrapPanel>
+            <WrapPanel Margin="0,0,0,8">
+              <CheckBox Content="Play water droplet sound" IsChecked="{Binding WaterSettings.SoundEnabled}" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,10,0" />
+              <TextBlock Text="Vol: " Style="{StaticResource Muted}" VerticalAlignment="Center" />
+              <Slider Minimum="0" Maximum="100" Value="{Binding WaterSettings.SoundVolumePercent}" Width="110" VerticalAlignment="Center" Margin="4,0,10,0" />
+              <Button Content="Test Sound" Command="{Binding TestWaterSoundCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,6,0" />
+              <Button Content="Test Notification" Command="{Binding TestWaterNotificationCommand}" Style="{StaticResource PrimaryBtn}" />
+            </WrapPanel>
+            <Border Background="#081C34" BorderBrush="#23496C" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,4">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,4">
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <TextBlock Text="Goal ml: " Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                    <TextBox Text="{Binding WaterSettings.DailyGoalMl}" Width="60" Margin="2,0,8,0" />
+                    <TextBlock Text="Glass ml: " Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                    <TextBox Text="{Binding WaterSettings.GlassSizeMl}" Width="52" Margin="2,0,0,0" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding HydrationProgressText}" FontWeight="SemiBold" Foreground="#48E329" VerticalAlignment="Center" />
+                </DockPanel>
+                <ProgressBar Value="{Binding HydrationProgressPercent}" Maximum="100" Height="8" Foreground="#0788F5" Background="#0C2543" Margin="0,0,0,6" />
+                <WrapPanel Margin="0,0,0,4">
+                  <Button Content="+150 ml" Command="{Binding AddWater150Command}" Style="{StaticResource SecondaryBtn}" Margin="0,0,5,3" />
+                  <Button Content="+200 ml" Command="{Binding AddWater200Command}" Style="{StaticResource SecondaryBtn}" Margin="0,0,5,3" />
+                  <Button Content="+250 ml" Command="{Binding AddWater250Command}" Style="{StaticResource PrimaryBtn}" Margin="0,0,5,3" />
+                  <Button Content="+500 ml" Command="{Binding AddWater500Command}" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,3" />
+                  <TextBox Text="{Binding CustomWaterMl}" Width="55" Margin="0,0,4,3" ToolTip="Custom ml" />
+                  <Button Content="Add Custom" Command="{Binding AddCustomWaterCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,3" />
+                  <Button Content="Undo Last" Command="{Binding UndoWaterCommand}" Style="{StaticResource SecondaryBtn}" Margin="0,0,5,3" />
+                  <Button Content="Reset Today" Command="{Binding ResetWaterTodayCommand}" Style="{StaticResource DangerBtn}" Margin="0,0,0,3" />
+                </WrapPanel>
+                <DataGrid ItemsSource="{Binding HydrationEntries}" MaxHeight="80">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="Time" Binding="{Binding RecordedAtUtc, StringFormat={}{0:t}}" Width="90" />
+                    <DataGridTextColumn Header="Amount (ml)" Binding="{Binding AmountMl}" Width="95" />
+                    <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="*" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+      </TabItem>
+
       <TabItem Header="Notifications">
         <Border Style="{StaticResource Card}">
           <StackPanel>

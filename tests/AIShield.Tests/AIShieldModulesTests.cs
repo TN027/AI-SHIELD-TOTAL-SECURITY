@@ -494,7 +494,7 @@ public sealed class AIShieldModulesTests : IDisposable
         Assert.Equal(1, snap.AdsBlockedCount);
         Assert.Equal(1, snap.TrackersBlockedCount);
         Assert.Equal(1, snap.MaliciousBlockedCount);
-        Assert.Equal(SqliteDatabase.CurrentSchemaVersion, 3);
+        Assert.Equal(SqliteDatabase.CurrentSchemaVersion, 4);
 
         // Anti-phishing heuristics distinguish lures from clean URLs
         var lureFlags = OfflineWebProtectionService.EvaluateLocalPhishingHeuristics(new Uri("http://fake-bank.xyz/upi-kyc-techsupport"));
@@ -552,7 +552,7 @@ public sealed class AIShieldModulesTests : IDisposable
         Assert.Equal(3, Directory.GetFiles(dupDir).Length); // zero auto-deletion
 
         // Version & About branding verification
-        Assert.Equal("1.2.0", AIShield.Core.Security.AIShieldPaths.CurrentVersion);
+        Assert.Equal("1.3.0", AIShield.Core.Security.AIShieldPaths.CurrentVersion);
         string settingsXaml = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "AIShield.UI", "Views", "SettingsView.xaml"));
         Assert.Contains("Ravi Patidar", settingsXaml);
         Assert.Contains("Made in India", settingsXaml);

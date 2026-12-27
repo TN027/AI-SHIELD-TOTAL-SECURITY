@@ -35,13 +35,15 @@
 
 ---
 
-## Key Features (v1.2.0)
+## Key Features (v1.3.0)
 
 - **Zero External Analysis APIs:** No VirusTotal API, MalwareBazaar API, cloud AI, API keys, login, registration, ads, subscriptions, coins, Firebase, or telemetry.
 - **Lifetime Security:** All core features available offline without activation or payment.
 - **Compact Centered Desktop Window:** `960 × 600` logical px (min `800 × 520`, max `85% × 85%` working area, never fullscreen), dark navy `#061426` / neon green `#48E329` / blue `#0788F5`, dynamic 5-state beveled vector shield, and **Reduced Motion** support.
 - **10-Item Sidebar:** `Home`, `Scan`, `Protection`, `Internet Security`, `Privacy`, `Family Protection`, `PC Performance`, `Reports`, `Update`, `Settings`.
-- **Antivirus & Fast Scanning:** **Quick Scan**, **Full System Scan**, **Smart Incremental Scan** (persistent SQLite cache), **Custom Scan**, **USB Scan**, **Scheduled Scan**, **Microsoft Defender**, and **Offline Scan readiness** (`Start-MpWDOScan`). Batched `clamscan --file-list` (with proper exit-code 0/1/2 handling) and UTF-16LE no-BOM `yara64 --scan-list`.
+- **Antivirus & Fast Real-Time Scanning:** **Quick Scan**, **Full System Scan**, **Smart Incremental Scan**, **Custom Scan**, **USB Scan**, **Scheduled Scan**, **Microsoft Defender**, and **Offline Scan readiness**. Includes persistent loopback `clamd.exe` daemon (`127.0.0.1` `zINSTREAM\0`), `clamscan --file-list` (exit `0`/`1`/`2`), UTF-16LE no-BOM `yara64 --scan-list`, real user-folder monitoring (incl. OneDrive Desktop/Documents, browser downloads, `.crdownload` deferral, 60 s reconciliation sweeps), and native Windows Toast notifications.
+- **Extension-Free System-Wide Ad & Phishing Blocker (*Internet Security*):** Loopback RFC 1035 UDP DNS filter (`127.0.0.1:53` / `[::1]:53`) with zero browser extension required (Chrome, Edge, Firefox, Brave, Opera, desktop apps), reversible per-adapter DNS backup & restore (`--cleanup-network`), VPN/enterprise DoH detection, EasyList/EasyPrivacy/Peter Lowe/Indian regional filters, `Test Ad Blocker` self-probe, and real DNS query counters.
+- **Water Reminder & Local Hydration Tracking (*Settings → Water Reminder*):** Independent optional wellness feature with master toggle, presets (`15m`–`3h`) + custom hours/minutes, active days, quiet hours, snooze/skip/pause, live countdown, original offline WAV droplet sound (`0–100%` volume), blue droplet icon, daily goal/glass size, quick add (`150`/`200`/`250`/`500` ml), undo last, and reset today (zero auto-record).
 - **Validated Local ML.NET Malware Classifier (`AIShield-ClaMP-MLNet-SDCA` v1.2.0):** Bundled 5.2 KB SHA-256-verified model trained offline on `ClaMP_Integrated-5184.csv` (CC BY 4.0, 5,210 real Windows PE samples, 21 architecture-invariant features). Holdout: 95.11% accuracy, 94.75% precision, 95.96% recall, 0.984 AUC, 5.82% FPR (`@0.50`), 0/55 false positives on real Windows 11 benign binaries. Advisory only — never auto-deletes solely on AI score.
 - **Built-In 12-Point Protection Self-Test (*Settings → Self-Test*):** Live verification of service IPC, ClamAV, CVD integrity, harmless EICAR test signature, YARA UTF-16LE, Local AI model, real-time user-folder monitoring (including OneDrive-redirected Desktop), quarantine ACLs, event logging, notifications, Firewall, and SQLite DB health.
 - **Hardened Split-Ownership SQLite (schema v3):**
@@ -72,7 +74,7 @@ dotnet test tests/AIShield.Tests/AIShield.Tests.csproj -c Release --no-build
 dotnet publish src/AIShield.UI/AIShield.UI.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/ui
 dotnet publish src/AIShield.Service/AIShield.Service.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/service
 ./installer/scripts/stage-engines.ps1 -OutputDir "installer/staged/engines" -FailOnError
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=1.2.0" "/DRequireEngines=1" "/DStagedEnginesDir=staged\engines" "installer\AIShieldTotalSecurity.iss"
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=1.3.0" "/DRequireEngines=1" "/DStagedEnginesDir=staged\engines" "installer\AIShieldTotalSecurity.iss"
 ```
 
 ---

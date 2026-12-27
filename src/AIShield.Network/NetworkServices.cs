@@ -292,6 +292,8 @@ public static class NetworkServiceCollectionExtensions
 {
     public static IServiceCollection AddAIShieldNetwork(this IServiceCollection services)
     {
+        services.AddSingleton<LocalDnsFilterServer>();
+        services.AddSingleton<WindowsDnsConfigurator>();
         services.AddSingleton<IFirewallService, WindowsFirewallService>();
         services.AddSingleton<IWebReputationService, OfflineWebProtectionService>();
         services.AddSingleton<IAdBlockerService, AdBlockerService>();
