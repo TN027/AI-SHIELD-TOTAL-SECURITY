@@ -59,6 +59,7 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _serviceEventsSeeded;
     private System.Windows.Threading.DispatcherTimer? _servicePollTimer;
     private System.Windows.Threading.DispatcherTimer? _waterTimer;
+    private System.Windows.Threading.DispatcherTimer? _licensePollTimer;
     private readonly SemaphoreSlim _dashboardLock = new(1, 1);
     private readonly SemaphoreSlim _toolsLock = new(1, 1);
     private readonly SemaphoreSlim _cleanerLock = new(1, 1);
@@ -1295,21 +1296,50 @@ public sealed partial class MainViewModel : ObservableObject
         LicenseStatusMessage = res.Message;
         if (res.Ok && res.Record is not null)
         {
+            StopLicenseApprovalPoller();
             IsLicenseRequired = false;
             bool isLife = string.Equals(res.Record.PlanType, "lifetime", StringComparison.OrdinalIgnoreCase);
             string exp = isLife ? "Lifetime" : (res.Record.ExpiresAtUtc.HasValue ? $"Valid until {res.Record.ExpiresAtUtc.Value:yyyy-MM-dd}" : "Active");
             LicenseBadgeTitle = isLife ? "Lifetime License" : "License Active";
             LicenseBadgeSubtitle = $"{res.Record.CustomerName} • {exp}";
-            LicenseSummaryText = $"{res.Record.LicenseKey} • {res.Record.CustomerName} • {exp} ({(res.Status == LicenseStatusKind.OfflineCachedValid ? "Offline Verified" : "Online Verified")})";
+            LicenseSummaryText = $"{res.Record.CustomerName} • {exp} ({(res.Status == LicenseStatusKind.OfflineCachedValid ? "Offline Verified" : "Online Verified")})";
             LicenseKeyInput = res.Record.LicenseKey;
         }
         else
         {
             IsLicenseRequired = true;
-            LicenseBadgeTitle = "Activation Required";
+            LicenseBadgeTitle = res.Status == LicenseStatusKind.PendingApproval ? "Pending Approval" : "Activation Required";
             LicenseBadgeSubtitle = res.Code;
             LicenseSummaryText = $"{res.Code}: {res.Message}";
+            if (res.Status == LicenseStatusKind.PendingApproval) StartLicenseApprovalPoller();
+            else StopLicenseApprovalPoller();
         }
+    }
+
+    private void StartLicenseApprovalPoller()
+    {
+        if (_licensePollTimer is not null || _license is null) return;
+        Dispatch(() =>
+        {
+            _licensePollTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+            _licensePollTimer.Tick += async (_, _) =>
+            {
+                if (!IsLicenseRequired || IsLicenseBusy) { StopLicenseApprovalPoller(); return; }
+                var res = await _license.CheckApprovalStatusAsync(LicenseKeyInput);
+                if (res.Ok || res.Status != LicenseStatusKind.PendingApproval) ApplyLicenseState(res);
+            };
+            _licensePollTimer.Start();
+        });
+    }
+
+    private void StopLicenseApprovalPoller()
+    {
+        if (_licensePollTimer is null) return;
+        Dispatch(() =>
+        {
+            _licensePollTimer?.Stop();
+            _licensePollTimer = null;
+        });
     }
 
     [RelayCommand]
@@ -1317,7 +1347,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (_license is null) return;
         IsLicenseBusy = true;
-        LicenseStatusMessage = "Contacting AI Shield license server...";
+        LicenseStatusMessage = "Submitting activation request...";
         try
         {
             var res = await _license.ActivateAsync(LicenseKeyInput);
@@ -1336,25 +1366,16 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (_license is null) return;
         IsLicenseBusy = true;
-        LicenseStatusMessage = "Verifying license status...";
+        LicenseStatusMessage = "Checking approval & license status...";
         try
         {
-            var res = await _license.VerifyStartupAsync();
+            var res = await _license.CheckApprovalStatusAsync(LicenseKeyInput);
             ApplyLicenseState(res);
-        }
-        finally { IsLicenseBusy = false; }
-    }
-
-    [RelayCommand]
-    public async Task SubmitActivationRequestAsync()
-    {
-        if (_license is null) return;
-        IsLicenseBusy = true;
-        LicenseStatusMessage = "Submitting activation request for admin approval...";
-        try
-        {
-            var res = await _license.RequestManualApprovalAsync(LicenseReqName, LicenseReqEmail, LicenseReqPhone, LicenseKeyInput);
-            LicenseStatusMessage = res.Message;
+            if (res.Ok)
+            {
+                StatusBanner = "License approved and active.";
+                await RefreshDashboardAsync();
+            }
         }
         finally { IsLicenseBusy = false; }
     }

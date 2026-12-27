@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AI Shield Ad Blocker & Anti-Phishing",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "100% local, zero-API ad blocking, cosmetic filtering, tracker blocking, anti-phishing warnings, and parental domain rules for AI Shield Total Security. Made in India.",
   "permissions": ["declarativeNetRequest", "storage", "tabs"],
   "host_permissions": ["<all_urls>"],

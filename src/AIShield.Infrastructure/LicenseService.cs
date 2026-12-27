@@ -14,7 +14,7 @@ namespace AIShield.Infrastructure;
 
 public sealed class LicenseService : ILicenseService
 {
-    private static readonly byte[] DpapiEntropy = Encoding.UTF8.GetBytes("AIShieldTotalSecurity.License.v1");
+    private static readonly byte[] DpapiEntropy = Encoding.UTF8.GetBytes("AIShieldTotalSecurity.License.v2");
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = true
@@ -23,21 +23,23 @@ public sealed class LicenseService : ILicenseService
     private readonly string _cachePath;
     private readonly DataProtectionScope _scope;
     private readonly string _serverBaseUrl;
+    private readonly string _publicKeySpkiBase64;
     private readonly HttpClient _http;
     private readonly ILogger<LicenseService> _logger;
     private readonly object _fileLock = new();
     private string? _cachedDeviceId;
 
     public LicenseService(AIShieldStorageOptions options, ILogger<LicenseService> logger)
-        : this(options, logger, new HttpClient { Timeout = TimeSpan.FromSeconds(10) }, AIShieldPaths.LicenseServerUrl)
+        : this(options, logger, new HttpClient { Timeout = TimeSpan.FromSeconds(10) }, AIShieldPaths.LicenseServerUrl, AIShieldPaths.LicensePublicKeySpkiBase64)
     {
     }
 
-    public LicenseService(AIShieldStorageOptions options, ILogger<LicenseService> logger, HttpClient httpClient, string serverBaseUrl)
+    public LicenseService(AIShieldStorageOptions options, ILogger<LicenseService> logger, HttpClient httpClient, string serverBaseUrl, string publicKeySpkiBase64)
     {
         _logger = logger;
         _http = httpClient;
         _serverBaseUrl = serverBaseUrl.TrimEnd('/');
+        _publicKeySpkiBase64 = publicKeySpkiBase64.Trim();
         string configDir = Path.Combine(options.DataRoot, "Config");
         Directory.CreateDirectory(configDir);
         _cachePath = Path.Combine(configDir, "license.dat");
@@ -59,41 +61,84 @@ public sealed class LicenseService : ILicenseService
     }
 
     public static string ComputeDeviceHash(string seed)
-    {
-        byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(seed));
-        return Convert.ToHexString(digest).ToLowerInvariant();
-    }
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(seed))).ToLowerInvariant();
 
     public static string NormalizeLicenseKey(string? raw)
+        => (raw ?? string.Empty).Trim().ToUpperInvariant().Replace(" ", string.Empty);
+
+    public static bool VerifyEntitlementSignature(string signedToken, string expectedDeviceId, string spkiPublicKeyBase64, DateTimeOffset nowUtc)
     {
-        return (raw ?? string.Empty).Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(signedToken) || string.IsNullOrWhiteSpace(spkiPublicKeyBase64))
+            return false;
+
+        string[] parts = signedToken.Split('.');
+        if (parts.Length != 2) return false;
+
+        try
+        {
+            byte[] pubBytes = Convert.FromBase64String(spkiPublicKeyBase64.Trim());
+            byte[] sigBytes = FromBase64Url(parts[1]);
+            byte[] signedBytes = Encoding.UTF8.GetBytes(parts[0]);
+
+            using ECDsa ecdsa = ECDsa.Create();
+            ecdsa.ImportSubjectPublicKeyInfo(pubBytes, out _);
+            if (!ecdsa.VerifyData(signedBytes, sigBytes, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
+                return false;
+
+            using JsonDocument doc = JsonDocument.Parse(FromBase64Url(parts[0]));
+            JsonElement root = doc.RootElement;
+            string? status = root.TryGetProperty("status", out var sProp) ? sProp.GetString() : null;
+            string? deviceId = root.TryGetProperty("deviceId", out var dProp) ? dProp.GetString() : null;
+            string? plan = root.TryGetProperty("plan", out var pProp) ? pProp.GetString() : null;
+
+            if (!string.Equals(status, "active", StringComparison.OrdinalIgnoreCase)) return false;
+            if (!string.Equals(deviceId, expectedDeviceId, StringComparison.OrdinalIgnoreCase)) return false;
+
+            bool isLife = string.Equals(plan, "lifetime", StringComparison.OrdinalIgnoreCase);
+            if (!isLife && root.TryGetProperty("expiresAt", out var eProp) && eProp.ValueKind == JsonValueKind.String)
+            {
+                if (DateTimeOffset.TryParse(eProp.GetString(), out DateTimeOffset exp) && exp.ToUniversalTime() <= nowUtc)
+                    return false;
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
-    public static LicenseActionResult ValidateCachedRecord(LocalLicenseRecord? record, string currentDeviceId, DateTimeOffset nowUtc)
+    public static LicenseActionResult ValidateCachedRecord(
+        LocalLicenseRecord? record,
+        string currentDeviceId,
+        DateTimeOffset nowUtc,
+        string publicKeySpkiBase64 = AIShieldPaths.LicensePublicKeySpkiBase64)
     {
         if (record is null || string.IsNullOrWhiteSpace(record.LicenseKey))
         {
             return new LicenseActionResult(false, LicenseStatusKind.Unactivated, "UNACTIVATED",
-                $"Enter an approved license key or submit an activation request. WhatsApp support: {AIShieldPaths.WhatsAppSupportDisplay}");
+                $"Paste your license key to activate AI Shield Total Security. WhatsApp Support: {AIShieldPaths.WhatsAppSupportDisplay}");
         }
 
         if (!string.Equals(record.DeviceId, currentDeviceId, StringComparison.OrdinalIgnoreCase))
         {
             return new LicenseActionResult(false, LicenseStatusKind.DeviceMismatch, "DEVICE_MISMATCH",
-                $"This license is bound to a different PC (1 license per PC). Request a PC transfer or contact {AIShieldPaths.WhatsAppSupportDisplay}.", record);
+                $"This license is bound to another PC (1 PC per license). WhatsApp Support: {AIShieldPaths.WhatsAppSupportDisplay}", record);
         }
 
         string status = (record.Status ?? string.Empty).Trim().ToLowerInvariant();
         if (status == "revoked")
-            return new LicenseActionResult(false, LicenseStatusKind.Revoked, "REVOKED", "This license has been revoked by the administrator.", record);
+            return new LicenseActionResult(false, LicenseStatusKind.Revoked, "REVOKED", "This license has been revoked.", record);
         if (status == "suspended")
             return new LicenseActionResult(false, LicenseStatusKind.Suspended, "SUSPENDED", $"This license is suspended. Contact {AIShieldPaths.WhatsAppSupportDisplay}.", record);
-        if (status == "pending")
-            return new LicenseActionResult(false, LicenseStatusKind.PendingApproval, "PENDING_APPROVAL", $"Your license is awaiting manual administrator approval. WhatsApp: {AIShieldPaths.WhatsAppSupportDisplay}", record);
+        if (status is "pending" or "pending_approval")
+            return new LicenseActionResult(false, LicenseStatusKind.PendingApproval, "PENDING_APPROVAL", $"Waiting for administrator approval. Click Check Approval Status after approval or contact {AIShieldPaths.WhatsAppSupportDisplay}.", record);
+        if (status == "rejected")
+            return new LicenseActionResult(false, LicenseStatusKind.Error, "REJECTED", $"Activation request for this PC was rejected. Contact {AIShieldPaths.WhatsAppSupportDisplay}.", record);
         if (status == "expired")
-            return new LicenseActionResult(false, LicenseStatusKind.Expired, "EXPIRED", $"Your license has expired. Contact {AIShieldPaths.WhatsAppSupportDisplay} to renew.", record);
+            return new LicenseActionResult(false, LicenseStatusKind.Expired, "EXPIRED", $"License expired. Contact {AIShieldPaths.WhatsAppSupportDisplay} to renew.", record);
         if (status != "active")
-            return new LicenseActionResult(false, LicenseStatusKind.Unactivated, "UNACTIVATED", "License activation is required to use AI Shield Total Security.", record);
+            return new LicenseActionResult(false, LicenseStatusKind.Unactivated, "UNACTIVATED", "Paste your license key to activate AI Shield Total Security.", record);
 
         bool isLifetime = string.Equals(record.PlanType, "lifetime", StringComparison.OrdinalIgnoreCase);
         if (!isLifetime && record.ExpiresAtUtc.HasValue && record.ExpiresAtUtc.Value <= nowUtc)
@@ -102,10 +147,10 @@ public sealed class LicenseService : ILicenseService
                 $"License expired on {record.ExpiresAtUtc.Value:yyyy-MM-dd}. Contact {AIShieldPaths.WhatsAppSupportDisplay} to renew.", record);
         }
 
-        if (string.IsNullOrWhiteSpace(record.SignedToken))
+        if (!VerifyEntitlementSignature(record.SignedToken, currentDeviceId, publicKeySpkiBase64, nowUtc))
         {
-            return new LicenseActionResult(false, LicenseStatusKind.Unactivated, "NO_TOKEN",
-                "Local license cache is missing its signed verification token. Please reactivate online.", record);
+            return new LicenseActionResult(false, LicenseStatusKind.Unactivated, "INVALID_SIGNATURE",
+                "Local license entitlement signature could not be verified. Please check approval status online.", record);
         }
 
         return new LicenseActionResult(true, LicenseStatusKind.OfflineCachedValid, "OFFLINE_VALID",
@@ -118,58 +163,78 @@ public sealed class LicenseService : ILicenseService
     public Task<LocalLicenseRecord?> GetCachedAsync(CancellationToken cancellationToken = default)
         => Task.FromResult(LoadCache());
 
-    public async Task<LicenseActionResult> VerifyStartupAsync(CancellationToken cancellationToken = default)
+    public Task<LicenseActionResult> VerifyStartupAsync(CancellationToken cancellationToken = default)
+        => CheckApprovalStatusAsync(licenseKeyOverride: null, cancellationToken);
+
+    public async Task<LicenseActionResult> CheckApprovalStatusAsync(string? licenseKeyOverride = null, CancellationToken cancellationToken = default)
     {
         string deviceId = GetDeviceId();
         LocalLicenseRecord? cached = LoadCache();
-        if (cached is null || string.IsNullOrWhiteSpace(cached.LicenseKey))
-        {
-            return ValidateCachedRecord(null, deviceId, DateTimeOffset.UtcNow);
-        }
+        string key = !string.IsNullOrWhiteSpace(licenseKeyOverride)
+            ? NormalizeLicenseKey(licenseKeyOverride)
+            : NormalizeLicenseKey(cached?.LicenseKey);
 
-        if (!string.Equals(cached.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(key))
+            return ValidateCachedRecord(null, deviceId, DateTimeOffset.UtcNow, _publicKeySpkiBase64);
+
+        if (cached is not null && !string.IsNullOrWhiteSpace(cached.DeviceId) &&
+            !string.Equals(cached.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase) &&
+            string.IsNullOrWhiteSpace(licenseKeyOverride))
         {
-            return ValidateCachedRecord(cached, deviceId, DateTimeOffset.UtcNow);
+            return ValidateCachedRecord(cached, deviceId, DateTimeOffset.UtcNow, _publicKeySpkiBase64);
         }
 
         try
         {
             using var resp = await _http.PostAsJsonAsync(
-                $"{_serverBaseUrl}/api/v1/verify",
-                new { licenseKey = cached.LicenseKey, deviceId },
+                $"{_serverBaseUrl}/api/v1/check-status",
+                new { licenseKey = key, deviceId },
                 JsonOpts,
                 cancellationToken);
 
             var payload = await resp.Content.ReadFromJsonAsync<ServerLicenseResponse>(JsonOpts, cancellationToken);
+            if (resp.StatusCode == HttpStatusCode.Accepted)
+            {
+                SavePendingCache(key, deviceId);
+                return new LicenseActionResult(false, LicenseStatusKind.PendingApproval, "PENDING_APPROVAL",
+                    payload?.Message ?? $"Waiting for administrator approval. WhatsApp: {AIShieldPaths.WhatsAppSupportDisplay}");
+            }
+
             if (resp.IsSuccessStatusCode && payload?.Ok == true)
             {
-                LocalLicenseRecord updated = ToRecord(payload, deviceId);
+                if (!VerifyEntitlementSignature(payload.SignedToken ?? string.Empty, deviceId, _publicKeySpkiBase64, DateTimeOffset.UtcNow))
+                {
+                    return new LicenseActionResult(false, LicenseStatusKind.Error, "INVALID_SIGNATURE",
+                        "Server entitlement signature verification failed. Please retry or contact support.");
+                }
+                LocalLicenseRecord updated = ToRecord(payload, key, deviceId);
                 SaveCache(updated);
                 return new LicenseActionResult(true, LicenseStatusKind.Active, "ACTIVE",
                     updated.PlanType.Equals("lifetime", StringComparison.OrdinalIgnoreCase)
-                        ? "License verified — Lifetime access active."
-                        : $"License verified — valid until {updated.ExpiresAtUtc:yyyy-MM-dd}.",
+                        ? "License approved and verified — Lifetime access active."
+                        : $"License approved and verified — valid until {updated.ExpiresAtUtc:yyyy-MM-dd}.",
                     updated);
             }
 
             if (resp.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.Conflict)
             {
                 string code = (payload?.Code ?? "INVALID").ToUpperInvariant();
-                cached.Status = code switch
+                var toSave = cached ?? new LocalLicenseRecord { LicenseKey = key, DeviceId = deviceId };
+                toSave.LicenseKey = key;
+                toSave.DeviceId = deviceId;
+                toSave.Status = code switch
                 {
                     "EXPIRED" => "expired",
                     "SUSPENDED" => "suspended",
                     "REVOKED" => "revoked",
-                    "PENDING" or "PENDING_APPROVAL" => "pending",
-                    "NOT_FOUND" => "unactivated",
-                    _ => cached.Status
+                    "REJECTED" => "rejected",
+                    "PENDING_APPROVAL" => "pending_approval",
+                    _ => "unactivated"
                 };
-                if (code is "NOT_FOUND" or "DEVICE_MISMATCH")
-                {
-                    cached.SignedToken = string.Empty;
-                }
-                cached.LastVerifiedAtUtc = DateTimeOffset.UtcNow;
-                SaveCache(cached);
+                if (code is "NOT_FOUND" or "DEVICE_MISMATCH" or "REJECTED" or "REVOKED")
+                    toSave.SignedToken = string.Empty;
+                toSave.LastVerifiedAtUtc = DateTimeOffset.UtcNow;
+                SaveCache(toSave);
 
                 LicenseStatusKind kind = code switch
                 {
@@ -177,20 +242,20 @@ public sealed class LicenseService : ILicenseService
                     "SUSPENDED" => LicenseStatusKind.Suspended,
                     "REVOKED" => LicenseStatusKind.Revoked,
                     "DEVICE_MISMATCH" => LicenseStatusKind.DeviceMismatch,
-                    "PENDING" or "PENDING_APPROVAL" => LicenseStatusKind.PendingApproval,
+                    "PENDING_APPROVAL" => LicenseStatusKind.PendingApproval,
+                    "REJECTED" => LicenseStatusKind.Error,
                     _ => LicenseStatusKind.Unactivated
                 };
                 return new LicenseActionResult(false, kind, code,
-                    payload?.Message ?? $"License verification rejected ({code}).", cached);
+                    payload?.Message ?? $"License status check rejected ({code}).", toSave);
             }
 
-            // Transient 5xx — fall back to strict offline check
-            return ValidateCachedRecord(cached, deviceId, DateTimeOffset.UtcNow);
+            return ValidateCachedRecord(cached, deviceId, DateTimeOffset.UtcNow, _publicKeySpkiBase64);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            _logger.LogDebug(ex, "License server unreachable during startup verify; checking offline cache.");
-            return ValidateCachedRecord(cached, deviceId, DateTimeOffset.UtcNow);
+            _logger.LogDebug(ex, "License server unreachable during check; verifying offline ECDSA cache.");
+            return ValidateCachedRecord(cached, deviceId, DateTimeOffset.UtcNow, _publicKeySpkiBase64);
         }
     }
 
@@ -205,14 +270,27 @@ public sealed class LicenseService : ILicenseService
         {
             using var resp = await _http.PostAsJsonAsync(
                 $"{_serverBaseUrl}/api/v1/activate",
-                new { licenseKey = key, deviceId, deviceLabel = GetDeviceLabel() },
+                new { licenseKey = key, deviceId, deviceLabel = GetDeviceLabel(), appVersion = AIShieldPaths.CurrentVersion },
                 JsonOpts,
                 cancellationToken);
 
             var payload = await resp.Content.ReadFromJsonAsync<ServerLicenseResponse>(JsonOpts, cancellationToken);
+            if (resp.StatusCode == HttpStatusCode.Accepted)
+            {
+                SavePendingCache(key, deviceId);
+                return new LicenseActionResult(false, LicenseStatusKind.PendingApproval, "PENDING_APPROVAL",
+                    payload?.Message ?? $"Activation request submitted for approval. Click Check Approval Status after approval or contact {AIShieldPaths.WhatsAppSupportDisplay}.",
+                    RequestId: payload?.RequestId);
+            }
+
             if (resp.IsSuccessStatusCode && payload?.Ok == true)
             {
-                LocalLicenseRecord rec = ToRecord(payload, deviceId);
+                if (!VerifyEntitlementSignature(payload.SignedToken ?? string.Empty, deviceId, _publicKeySpkiBase64, DateTimeOffset.UtcNow))
+                {
+                    return new LicenseActionResult(false, LicenseStatusKind.Error, "INVALID_SIGNATURE",
+                        "Received invalid entitlement signature. Activation refused.");
+                }
+                LocalLicenseRecord rec = ToRecord(payload, key, deviceId);
                 SaveCache(rec);
                 return new LicenseActionResult(true, LicenseStatusKind.Active, "ACTIVE",
                     $"Activated successfully for {rec.CustomerName} ({rec.PlanType}).", rec);
@@ -234,48 +312,7 @@ public sealed class LicenseService : ILicenseService
         {
             _logger.LogWarning(ex, "License activation request failed.");
             return new LicenseActionResult(false, LicenseStatusKind.Error, "NETWORK_ERROR",
-                $"Could not reach AI Shield license server. Check internet connection or contact WhatsApp {AIShieldPaths.WhatsAppSupportDisplay}.");
-        }
-    }
-
-    public async Task<LicenseActionResult> RequestManualApprovalAsync(
-        string customerName, string email, string phone, string? optionalLicenseKey, CancellationToken cancellationToken = default)
-    {
-        string name = (customerName ?? string.Empty).Trim();
-        if (name.Length < 2)
-            return new LicenseActionResult(false, LicenseStatusKind.Unactivated, "INVALID_NAME", "Please enter your full name (at least 2 characters).");
-
-        try
-        {
-            using var resp = await _http.PostAsJsonAsync(
-                $"{_serverBaseUrl}/api/v1/request-activation",
-                new
-                {
-                    customerName = name,
-                    customerEmail = (email ?? string.Empty).Trim(),
-                    customerPhone = (phone ?? string.Empty).Trim(),
-                    licenseKey = NormalizeLicenseKey(optionalLicenseKey),
-                    deviceId = GetDeviceId(),
-                    deviceLabel = GetDeviceLabel(),
-                    appVersion = AIShieldPaths.CurrentVersion
-                },
-                JsonOpts,
-                cancellationToken);
-
-            var payload = await resp.Content.ReadFromJsonAsync<ServerLicenseResponse>(JsonOpts, cancellationToken);
-            if (resp.IsSuccessStatusCode && payload?.Ok == true)
-            {
-                return new LicenseActionResult(true, LicenseStatusKind.PendingApproval, "PENDING_APPROVAL",
-                    payload.Message ?? $"Request submitted. For faster approval, message WhatsApp {AIShieldPaths.WhatsAppSupportDisplay}.",
-                    RequestId: payload.RequestId);
-            }
-            return new LicenseActionResult(false, LicenseStatusKind.Error, "REQUEST_FAILED",
-                payload?.Message ?? $"Could not submit request (HTTP {(int)resp.StatusCode}).");
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
-        {
-            return new LicenseActionResult(false, LicenseStatusKind.Error, "NETWORK_ERROR",
-                $"Could not reach license server. Message WhatsApp {AIShieldPaths.WhatsAppSupportDisplay} with your Device ID.");
+                $"Could not reach license server. Check internet connection or contact WhatsApp {AIShieldPaths.WhatsAppSupportDisplay}.");
         }
     }
 
@@ -303,7 +340,7 @@ public sealed class LicenseService : ILicenseService
             if (resp.IsSuccessStatusCode && payload?.Ok == true)
             {
                 return new LicenseActionResult(true, LicenseStatusKind.PendingApproval, "TRANSFER_REQUESTED",
-                    payload.Message ?? "PC transfer request submitted for administrator approval.");
+                    payload.Message ?? "PC transfer request submitted for approval.");
             }
             return new LicenseActionResult(false, LicenseStatusKind.Error, "TRANSFER_FAILED",
                 payload?.Message ?? $"Transfer request failed (HTTP {(int)resp.StatusCode}).");
@@ -324,7 +361,20 @@ public sealed class LicenseService : ILicenseService
         return Task.CompletedTask;
     }
 
-    private LocalLicenseRecord ToRecord(ServerLicenseResponse p, string deviceId)
+    private void SavePendingCache(string key, string deviceId)
+    {
+        SaveCache(new LocalLicenseRecord
+        {
+            LicenseKey = key,
+            DeviceId = deviceId,
+            DeviceLabel = GetDeviceLabel(),
+            Status = "pending_approval",
+            LastVerifiedAtUtc = DateTimeOffset.UtcNow,
+            SignedToken = string.Empty
+        });
+    }
+
+    private LocalLicenseRecord ToRecord(ServerLicenseResponse p, string enteredKey, string deviceId)
     {
         DateTimeOffset? exp = null;
         if (!string.IsNullOrWhiteSpace(p.ExpiresAt) && DateTimeOffset.TryParse(p.ExpiresAt, out DateTimeOffset parsed))
@@ -332,7 +382,7 @@ public sealed class LicenseService : ILicenseService
 
         return new LocalLicenseRecord
         {
-            LicenseKey = NormalizeLicenseKey(p.LicenseKey),
+            LicenseKey = enteredKey,
             CustomerName = p.CustomerName ?? "Licensed User",
             PlanType = p.PlanType ?? "custom",
             Status = (p.Status ?? "active").ToLowerInvariant(),
@@ -357,7 +407,7 @@ public sealed class LicenseService : ILicenseService
             }
             catch (Exception ex)
             {
-                _logger.LogDebug(ex, "Could not decrypt cached license file; requiring re-activation.");
+                _logger.LogDebug(ex, "Could not decrypt cached license file; requiring activation.");
                 return null;
             }
         }
@@ -389,6 +439,14 @@ public sealed class LicenseService : ILicenseService
         return Environment.OSVersion.VersionString;
     }
 
+    private static byte[] FromBase64Url(string input)
+    {
+        string padded = input.Replace('-', '+').Replace('_', '/');
+        int mod = padded.Length % 4;
+        if (mod > 0) padded += new string('=', 4 - mod);
+        return Convert.FromBase64String(padded);
+    }
+
     private sealed class ServerLicenseResponse
     {
         public bool Ok { get; set; }
@@ -396,7 +454,6 @@ public sealed class LicenseService : ILicenseService
         public string? Status { get; set; }
         public string? Message { get; set; }
         public string? RequestId { get; set; }
-        public string? LicenseKey { get; set; }
         public string? CustomerName { get; set; }
         public string? PlanType { get; set; }
         public string? ExpiresAt { get; set; }

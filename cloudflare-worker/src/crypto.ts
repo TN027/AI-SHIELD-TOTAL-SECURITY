@@ -30,6 +30,14 @@ export function fromBase64Url(input: string): Uint8Array {
   return out;
 }
 
+export function fromBase64(input: string): Uint8Array {
+  const clean = input.replace(/\s+/g, "");
+  const bin = atob(clean);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
 export function randomToken(byteCount = 32): string {
   const buf = new Uint8Array(byteCount);
   crypto.getRandomValues(buf);
@@ -50,6 +58,35 @@ export async function sha256Hex(value: string): Promise<string> {
   const data = new TextEncoder().encode(value);
   const digest = await crypto.subtle.digest("SHA-256", data);
   return toHex(new Uint8Array(digest));
+}
+
+export async function hmacSha256Hex(value: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret.trim()),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
+  return toHex(new Uint8Array(sig));
+}
+
+export function normalizeLicenseKey(raw: string): string {
+  return String(raw || "").trim().toUpperCase().replace(/\s+/g, "");
+}
+
+export function maskLicenseKey(normalizedKey: string): string {
+  const tail = normalizedKey.replace(/-/g, "").slice(-4) || "XXXX";
+  return `AISH-••••-••••-••••-${tail}`;
+}
+
+export function generateLicenseKey(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // unambiguous characters
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  const chars = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+  return `AISH-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}-${chars.slice(12, 16)}`;
 }
 
 export async function hashPasswordPbkdf2(password: string): Promise<string> {
@@ -73,25 +110,30 @@ export async function verifyPasswordPbkdf2(password: string, stored: string): Pr
   return constantTimeEqual(toHex(new Uint8Array(bits)), expectedHex);
 }
 
-export async function signLicenseToken(payload: Record<string, unknown>, secret: string): Promise<string> {
-  const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
-  const payloadB64 = toBase64Url(payloadBytes);
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payloadB64)));
+// Asymmetric ECDSA P-256 (ES256, IEEE P1363 raw r||s 64-byte signature) for offline-verifiable entitlements.
+// Desktop app pins only the SPKI public key — zero private/symmetric secrets inside the Windows installer.
+export async function signEntitlementEs256(
+  payload: Record<string, unknown>,
+  privateKeyPkcs8Base64: string
+): Promise<string> {
+  const keyBytes = fromBase64(privateKeyPkcs8Base64);
+  const privKey = await crypto.subtle.importKey(
+    "pkcs8",
+    keyBytes,
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"]
+  );
+  const payloadB64 = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const sig = new Uint8Array(
+    await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privKey, new TextEncoder().encode(payloadB64))
+  );
   return `${payloadB64}.${toBase64Url(sig)}`;
 }
 
-export function generateLicenseKey(): string {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // unambiguous characters
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  const chars = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
-  return `AISH-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}-${chars.slice(12, 16)}`;
-}
-
-// AES-GCM helpers for encrypting TOTP secret at rest in D1
+// AES-GCM helpers for encrypting optional TOTP secret at rest in D1
 async function deriveAesKey(masterSecret: string): Promise<CryptoKey> {
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("totp-enc:" + masterSecret));
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("totp-enc:" + masterSecret.trim()));
   return crypto.subtle.importKey("raw", hash, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 

@@ -250,8 +250,8 @@ public interface ILicenseService
     string GetDeviceLabel();
     Task<LocalLicenseRecord?> GetCachedAsync(CancellationToken cancellationToken = default);
     Task<LicenseActionResult> VerifyStartupAsync(CancellationToken cancellationToken = default);
+    Task<LicenseActionResult> CheckApprovalStatusAsync(string? licenseKeyOverride = null, CancellationToken cancellationToken = default);
     Task<LicenseActionResult> ActivateAsync(string licenseKey, CancellationToken cancellationToken = default);
-    Task<LicenseActionResult> RequestManualApprovalAsync(string customerName, string email, string phone, string? optionalLicenseKey, CancellationToken cancellationToken = default);
     Task<LicenseActionResult> RequestTransferAsync(string licenseKey, string reason, CancellationToken cancellationToken = default);
     Task ClearLocalAsync(CancellationToken cancellationToken = default);
 }

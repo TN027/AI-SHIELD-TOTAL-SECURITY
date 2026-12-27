@@ -35,9 +35,9 @@
 
 ---
 
-## Key Features (v1.4.0)
+## Key Features (v1.4.1)
 
-- **Mandatory PC-Bound License Activation & WhatsApp Support (`+91 6353017537`):** Single Cloudflare Worker (`ai-shield`) backed by D1 (`ai-shield-licenses`) with 1-license-per-PC binding, manual admin approval, PC transfer requests, lifetime/custom plans, DPAPI-encrypted offline verification cache, private PBKDF2-SHA256 admin console (`/admin` with CSRF, lockout, audit history, optional TOTP 2FA), and direct WhatsApp support.
+- **PC-Bound License Activation & WhatsApp Support (`+91 6353017537`):** Paste your license key directly inside the Windows app (no browser login required) with 1-PC device binding, approval verification, and offline-verifiable ECDSA P-256 (`ES256`) signed entitlements cached via DPAPI.
 - **Zero External Malware Analysis APIs:** No VirusTotal API, MalwareBazaar API, cloud AI, API keys, ads, Firebase, or telemetry. All malware scanning, real-time monitoring, ad blocking, local AI, cleaning, and water reminders run 100% locally.
 - **Lifetime Security:** All core features available offline without activation or payment.
 - **Compact Centered Desktop Window:** `960 × 600` logical px (min `800 × 520`, max `85% × 85%` working area, never fullscreen), dark navy `#061426` / neon green `#48E329` / blue `#0788F5`, dynamic 5-state beveled vector shield, and **Reduced Motion** support.

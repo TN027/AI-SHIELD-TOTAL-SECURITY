@@ -1,4 +1,5 @@
--- AI Shield Total Security — Cloudflare D1 Schema (v1)
+-- AI Shield Total Security — Cloudflare D1 Schema (v2)
+-- ZERO plaintext license keys stored in D1 (HMAC-SHA256 key_hash + masked suffix only)
 -- Single database: ai-shield-licenses (ebd7ceab-e0aa-4201-b81e-ddcab4593738)
 
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -36,17 +37,19 @@ CREATE INDEX IF NOT EXISTS idx_login_attempts_bucket ON login_attempts(bucket_ke
 
 CREATE TABLE IF NOT EXISTS licenses (
   id TEXT PRIMARY KEY,
-  license_key TEXT NOT NULL UNIQUE,
+  key_hash TEXT NOT NULL UNIQUE,           -- HMAC-SHA256(LICENSE_HASH_SECRET, normalized_key)
+  key_masked TEXT NOT NULL,                -- e.g. AISH-••••-••••-••••-ABCD
   customer_name TEXT NOT NULL,
   customer_email TEXT NOT NULL DEFAULT '',
   customer_phone TEXT NOT NULL DEFAULT '',
-  plan_type TEXT NOT NULL,               -- lifetime | custom | annual | monthly
-  duration_days INTEGER NULL,            -- NULL for lifetime
-  status TEXT NOT NULL,                  -- pending | active | suspended | revoked | expired
-  bound_device_id TEXT NULL,             -- SHA-256 hardware ID (1 license per PC)
+  plan_type TEXT NOT NULL,                 -- lifetime | monthly | yearly | custom
+  duration_days INTEGER NULL,              -- NULL for lifetime
+  status TEXT NOT NULL,                    -- active | suspended | revoked | expired
+  bound_device_id TEXT NULL,               -- SHA-256 hardware ID (1 license per PC)
   bound_device_label TEXT NULL,
   activated_at TEXT NULL,
-  expires_at TEXT NULL,                  -- NULL for lifetime
+  last_verified_at TEXT NULL,
+  expires_at TEXT NULL,                    -- NULL for lifetime
   transfer_count INTEGER NOT NULL DEFAULT 0,
   pending_transfer_device_id TEXT NULL,
   pending_transfer_device_label TEXT NULL,
@@ -62,15 +65,17 @@ CREATE INDEX IF NOT EXISTS idx_licenses_device ON licenses(bound_device_id);
 
 CREATE TABLE IF NOT EXISTS activation_requests (
   id TEXT PRIMARY KEY,
-  license_key TEXT NULL,
+  license_id TEXT NULL,
+  key_hash TEXT NULL,
+  key_masked TEXT NULL,
   customer_name TEXT NOT NULL,
   customer_email TEXT NOT NULL DEFAULT '',
   customer_phone TEXT NOT NULL DEFAULT '',
   device_id TEXT NOT NULL,
   device_label TEXT NOT NULL DEFAULT '',
   app_version TEXT NOT NULL DEFAULT '',
-  request_type TEXT NOT NULL,            -- new_activation | transfer
-  status TEXT NOT NULL,                  -- pending | approved | rejected
+  request_type TEXT NOT NULL,              -- device_approval | transfer
+  status TEXT NOT NULL,                    -- pending | approved | rejected
   created_at TEXT NOT NULL,
   resolved_at TEXT NULL,
   resolved_by TEXT NULL,
@@ -78,6 +83,7 @@ CREATE TABLE IF NOT EXISTS activation_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_activation_req_status ON activation_requests(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_activation_req_device ON activation_requests(device_id, status);
+CREATE INDEX IF NOT EXISTS idx_activation_req_lic ON activation_requests(license_id, device_id, status);
 
 CREATE TABLE IF NOT EXISTS audit_logs (
   id TEXT PRIMARY KEY,
@@ -90,4 +96,4 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_logs(timestamp DESC);
 
-INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (1, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
+INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (2, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
