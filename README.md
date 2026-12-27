@@ -35,13 +35,15 @@
 
 ---
 
-## Key Features (v1.1.0)
+## Key Features (v1.2.0)
 
 - **Zero External Analysis APIs:** No VirusTotal API, MalwareBazaar API, cloud AI, API keys, login, registration, ads, subscriptions, coins, Firebase, or telemetry.
 - **Lifetime Security:** All core features available offline without activation or payment.
 - **Compact Centered Desktop Window:** `960 × 600` logical px (min `800 × 520`, max `85% × 85%` working area, never fullscreen), dark navy `#061426` / neon green `#48E329` / blue `#0788F5`, dynamic 5-state beveled vector shield, and **Reduced Motion** support.
 - **10-Item Sidebar:** `Home`, `Scan`, `Protection`, `Internet Security`, `Privacy`, `Family Protection`, `PC Performance`, `Reports`, `Update`, `Settings`.
-- **Antivirus & Fast Scanning:** **Quick Scan**, **Full System Scan**, **Smart Incremental Scan** (persistent SQLite cache), **Custom Scan**, **USB Scan**, **Scheduled Scan**, **Microsoft Defender**, and **Offline Scan readiness** (`Start-MpWDOScan`). Batched `clamscan --file-list` and `yara64 --scan-list`.
+- **Antivirus & Fast Scanning:** **Quick Scan**, **Full System Scan**, **Smart Incremental Scan** (persistent SQLite cache), **Custom Scan**, **USB Scan**, **Scheduled Scan**, **Microsoft Defender**, and **Offline Scan readiness** (`Start-MpWDOScan`). Batched `clamscan --file-list` (with proper exit-code 0/1/2 handling) and UTF-16LE no-BOM `yara64 --scan-list`.
+- **Validated Local ML.NET Malware Classifier (`AIShield-ClaMP-MLNet-SDCA` v1.2.0):** Bundled 5.2 KB SHA-256-verified model trained offline on `ClaMP_Integrated-5184.csv` (CC BY 4.0, 5,210 real Windows PE samples, 21 architecture-invariant features). Holdout: 95.11% accuracy, 94.75% precision, 95.96% recall, 0.984 AUC, 5.82% FPR (`@0.50`), 0/55 false positives on real Windows 11 benign binaries. Advisory only — never auto-deletes solely on AI score.
+- **Built-In 12-Point Protection Self-Test (*Settings → Self-Test*):** Live verification of service IPC, ClamAV, CVD integrity, harmless EICAR test signature, YARA UTF-16LE, Local AI model, real-time user-folder monitoring (including OneDrive-redirected Desktop), quarantine ACLs, event logging, notifications, Firewall, and SQLite DB health.
 - **Hardened Split-Ownership SQLite (schema v3):**
   - Service-owned `%ProgramData%\AIShield\Database\security.db` & `Quarantine\` (`SYSTEM` and `Administrators` only via `icacls /inheritance:r`).
   - Per-user writable `%LocalAppData%\AIShield\Database\user.db` (permanently resolves `SQLite Error 8`).
@@ -70,14 +72,14 @@ dotnet test tests/AIShield.Tests/AIShield.Tests.csproj -c Release --no-build
 dotnet publish src/AIShield.UI/AIShield.UI.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/ui
 dotnet publish src/AIShield.Service/AIShield.Service.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/service
 ./installer/scripts/stage-engines.ps1 -OutputDir "installer/staged/engines" -FailOnError
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=1.1.0" "/DRequireEngines=1" "/DStagedEnginesDir=staged\engines" "installer\AIShieldTotalSecurity.iss"
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=1.2.0" "/DRequireEngines=1" "/DStagedEnginesDir=staged\engines" "installer\AIShieldTotalSecurity.iss"
 ```
 
 ---
 
 ## Known Limitations
 
-- **Local AI ONNX model:** Not bundled yet because the reviewed Apache-2.0 model (`cycloevan/ember-model`) requires a 2,568-feature EMBER2024 extractor rather than the current 21-feature C# extractor. AI Detection honestly reports **Unavailable** alongside static PE heuristics.
+- **Local AI model (`AIShield-ClaMP-MLNet-SDCA`):** Trained on 1992–2012 PE32/PE samples from ClaMP (CC BY 4.0); complements — never replaces — ClamAV, YARA, and Microsoft Defender, and never auto-deletes solely on AI predictions. (`cycloevan/ember-model` 2,568-feature ONNX remains unbundled.)
 - **Browser extension:** Requires manual load until published/signed in browser stores; Chromium `onRuleMatchedDebug` match counters are restricted to developer/unpacked builds.
 - **System-wide hosts filtering:** Cannot block first-party ads served from an app's own domain or inject HTML pages into DNS-blocked HTTPS connections.
 - **Real-time monitoring:** User-mode `FileSystemWatcher` cannot guarantee kernel pre-execution blocking; keep Microsoft Defender enabled.

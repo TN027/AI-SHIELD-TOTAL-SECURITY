@@ -75,9 +75,25 @@ public sealed class ScanReport
     public IReadOnlyList<string> EnginesUsed { get; set; } = [];
     public List<ScanFinding> Findings { get; init; } = [];
     public List<string> SkippedReasonsSample { get; init; } = [];
+    public List<string> EngineErrors { get; init; } = [];
     public string? ErrorMessage { get; set; }
     public string InitiatedBy { get; init; } = "User";
 }
+
+public sealed record SelfTestItem(
+    string Component,
+    SelfTestStatus Status,
+    string Details,
+    long DurationMs);
+
+public sealed record ProtectionSelfTestReport(
+    DateTimeOffset ExecutedAtUtc,
+    IReadOnlyList<SelfTestItem> Items,
+    int PassCount,
+    int FailCount,
+    int UnavailableCount,
+    int NotVerifiedCount,
+    string Summary);
 
 public sealed record EngineHealthStatus(DetectionEngine Engine, string Name, bool IsAvailable, string Version, string Details, string? ExecutablePath = null);
 public sealed record DefinitionStatus(bool IsAvailable, bool IsOutdated, string Version, DateTimeOffset? LastUpdatedUtc, long DatabaseFileCount, string Source, string Details);

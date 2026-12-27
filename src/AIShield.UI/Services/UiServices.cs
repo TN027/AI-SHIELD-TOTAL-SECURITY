@@ -79,9 +79,15 @@ public sealed class NamedPipeIpcClient : IIpcClient
         try
         {
             using NamedPipeClientStream pipe = new(".", AIShieldPaths.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-            await pipe.ConnectAsync(300, cancellationToken);
+            await pipe.ConnectAsync(500, cancellationToken);
             using CancellationTokenSource readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            readCts.CancelAfter(TimeSpan.FromSeconds(3));
+            TimeSpan timeout = request.Command switch
+            {
+                IpcCommandType.TriggerDefinitionUpdate => TimeSpan.FromMinutes(6),
+                IpcCommandType.RunSelfTest => TimeSpan.FromSeconds(150),
+                _ => TimeSpan.FromSeconds(5)
+            };
+            readCts.CancelAfter(timeout);
             await using StreamWriter w = new(pipe, Encoding.UTF8, leaveOpen: true) { AutoFlush = true };
             using StreamReader r = new(pipe, Encoding.UTF8, leaveOpen: true);
             await w.WriteLineAsync(JsonSerializer.Serialize(request, JsonOpts));

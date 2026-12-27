@@ -48,9 +48,13 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IAdBlockerService _adBlocker;
     private readonly IStorageAnalyzerService _storageAnalyzer;
     private readonly IIpcClient _ipc;
+    private readonly IProtectionSelfTestService? _selfTest;
     private readonly ReportExportService _exporter;
     private readonly PrivacyDataService _privacy;
     private readonly TrayIconService _tray;
+    private readonly HashSet<string> _seenServiceEventIds = [];
+    private bool _serviceEventsSeeded;
+    private System.Windows.Threading.DispatcherTimer? _servicePollTimer;
     private readonly SemaphoreSlim _dashboardLock = new(1, 1);
     private readonly SemaphoreSlim _toolsLock = new(1, 1);
     private readonly SemaphoreSlim _cleanerLock = new(1, 1);
@@ -67,7 +71,8 @@ public sealed partial class MainViewModel : ObservableObject
         IDefenderIntegration defender, IIpcClient ipc, IHealthCheckService healthCheck, IParentalControlService parental,
         IAdvancedSecurityService advanced, IDatabaseHealthProvider dbHealth,
         IAdBlockerService adBlocker, IStorageAnalyzerService storageAnalyzer,
-        ReportExportService exporter, PrivacyDataService privacy, TrayIconService tray)
+        ReportExportService exporter, PrivacyDataService privacy, TrayIconService tray,
+        IProtectionSelfTestService? selfTest = null)
     {
         _settingsStore = settingsStore; _scanner = scanner; _quarantine = quarantine; _ai = ai; _assistant = assistant;
         _updater = updater; _appUpdater = appUpdater; _cleaner = cleaner; _opt = opt; _firewall = firewall; _web = web;
@@ -75,7 +80,7 @@ public sealed partial class MainViewModel : ObservableObject
         _scanRepo = scanRepo; _scanCache = scanCache; _repairCounter = repairCounter; _defender = defender; _ipc = ipc;
         _healthCheck = healthCheck; _parental = parental; _advanced = advanced; _dbHealth = dbHealth;
         _adBlocker = adBlocker; _storageAnalyzer = storageAnalyzer;
-        _exporter = exporter; _privacy = privacy; _tray = tray;
+        _exporter = exporter; _privacy = privacy; _tray = tray; _selfTest = selfTest;
         _scanner.ProgressChanged += (_, snap) => Dispatch(() => ApplyScanProgress(snap));
     }
 
@@ -112,6 +117,8 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _newBlockedDomain = "";
     [ObservableProperty] private string _newRestrictedApp = "";
     [ObservableProperty] private string _databaseHealthText = "Click Check Database Health to verify read/write WAL status.";
+    [ObservableProperty] private string _selfTestSummaryText = "Click Run Protection Self-Test to verify live engines, EICAR, YARA, AI, real-time, quarantine, firewall, and databases.";
+    [ObservableProperty] private bool _isSelfTestRunning;
     public string DatabasePathsText => $"Service DB (owned by AIShieldService): {AIShieldPaths.DatabasePath}\nUser DB (writable by you): {_dbHealth.DatabasePath}";
 
     // Ad Blocker & Storage Analyzer (v1.1.0)
@@ -275,6 +282,7 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<AdBlockEventRecord> AdBlockEvents { get; } = [];
     public ObservableCollection<LargeFileEntry> LargeFilesList { get; } = [];
     public ObservableCollection<DuplicateFileGroup> DuplicateGroupsList { get; } = [];
+    public ObservableCollection<SelfTestItem> SelfTestItems { get; } = [];
 
     public IReadOnlyList<UsbProtectionMode> UsbModes { get; } = Enum.GetValues<UsbProtectionMode>();
     public IReadOnlyList<AutoQuarantinePolicy> QuarantinePolicies { get; } = Enum.GetValues<AutoQuarantinePolicy>();
@@ -314,6 +322,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             await _scheduler.EnsureDefaultSchedulesAsync();
             await RefreshAllAsync();
+            StartServiceEventPoller();
             if (!string.IsNullOrWhiteSpace(startupScanPath))
             {
                 CustomScanPath = startupScanPath;
@@ -614,10 +623,29 @@ public sealed partial class MainViewModel : ObservableObject
             ScanFilesSkipped = report.FilesSkipped; ScanThreatsFound = report.ThreatsDetected;
             ScanElapsedText = report.Duration.ToString(@"mm\:ss");
             ScanPercent = 100; ScanIndeterminate = false;
-            ScanState = report.ThreatsDetected > 0 ? ScanUiState.CompletedThreats : ScanUiState.CompletedClean;
-            ScanStatusLine = report.ThreatsDetected > 0 ? $"{report.ThreatsDetected} threat(s) detected." : "No threats were detected in the scanned locations.";
+            if (report.Status == ScanStatus.Failed)
+            {
+                ScanState = ScanUiState.Ready;
+                ScanStatusLine = $"Scan could not complete: {report.ErrorMessage ?? "engine or file access error"}";
+            }
+            else if (report.ThreatsDetected > 0)
+            {
+                ScanState = ScanUiState.CompletedThreats;
+                ScanStatusLine = $"{report.ThreatsDetected} threat(s) detected.";
+            }
+            else
+            {
+                ScanState = ScanUiState.CompletedClean;
+                ScanStatusLine = report.EngineErrors.Count > 0
+                    ? $"No threats found, with engine warning(s): {report.EngineErrors[0]}"
+                    : "No threats were detected in the scanned locations.";
+            }
             if (Settings.NotificationsEnabled)
-                _tray.ShowNotification("Scan Complete", ScanStatusLine, report.ThreatsDetected > 0 ? System.Windows.Forms.ToolTipIcon.Warning : System.Windows.Forms.ToolTipIcon.Info, true);
+                _tray.ShowNotification(
+                    report.Status == ScanStatus.Failed ? "Scan Error" : "Scan Complete",
+                    ScanStatusLine,
+                    report.ThreatsDetected > 0 || report.Status == ScanStatus.Failed ? System.Windows.Forms.ToolTipIcon.Warning : System.Windows.Forms.ToolTipIcon.Info,
+                    true);
         }
         finally
         {
@@ -665,6 +693,25 @@ public sealed partial class MainViewModel : ObservableObject
         IsUpdating = true; ShieldState = ShieldVisualState.Blue; UpdateProgressPercent = 5; UpdateDownloadedText = "0 B"; UpdateMessage = "Connecting to official ClamAV mirrors...";
         try
         {
+            if (ServiceConnected)
+            {
+                UpdateMessage = "Updating shared definitions via AIShieldService (ProgramData\\AIShield\\Definitions)...";
+                UpdateProgressPercent = 35;
+                var svcResp = await _ipc.SendAsync(new() { Command = IpcCommandType.TriggerDefinitionUpdate });
+                if (svcResp.Success && !string.IsNullOrWhiteSpace(svcResp.JsonPayload))
+                {
+                    var svcRes = System.Text.Json.JsonSerializer.Deserialize<DefinitionUpdateResult>(svcResp.JsonPayload, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+                    if (svcRes is not null)
+                    {
+                        UpdateMessage = svcRes.Message;
+                        UpdateProgressPercent = 100;
+                        UpdateDownloadedText = PathGuard.FormatBytes(svcRes.BytesDownloaded);
+                        await RefreshDashboardAsync();
+                        return;
+                    }
+                }
+            }
+
             var p = new Progress<(string Msg, double Pct, long Bytes)>(t => Dispatch(() => { UpdateMessage = t.Msg; UpdateProgressPercent = t.Pct; UpdateDownloadedText = PathGuard.FormatBytes(t.Bytes); }));
             var res = await _updater.CheckAndUpdateAsync(p);
             UpdateMessage = res.Message;
@@ -1307,6 +1354,74 @@ public sealed partial class MainViewModel : ObservableObject
         FirstRunFailed = false;
         FirstRunStatus = "Ready to initialize AI Shield Total Security.";
         ShowFirstRunWizard = true;
+    }
+
+    [RelayCommand]
+    public async Task RunProtectionSelfTestAsync()
+    {
+        if (_selfTest is null || IsSelfTestRunning) return;
+        IsSelfTestRunning = true;
+        SelfTestSummaryText = "Running live 12-point Protection Self-Test (ClamAV, EICAR, YARA, AI, Real-Time, Quarantine, DBs)...";
+        SelfTestItems.Clear();
+        try
+        {
+            var rep = await _selfTest.RunSelfTestAsync(ServiceConnected, true, Settings.NotificationsEnabled);
+            Replace(SelfTestItems, rep.Items);
+            SelfTestSummaryText = $"{rep.Summary}  (tested {rep.ExecutedAtUtc.LocalDateTime:T})";
+            StatusBanner = $"Self-Test: {rep.Summary}";
+            await RefreshDashboardAsync();
+        }
+        finally { IsSelfTestRunning = false; }
+    }
+
+    private void StartServiceEventPoller()
+    {
+        if (_servicePollTimer is not null) return;
+        Dispatch(() =>
+        {
+            _servicePollTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+            _servicePollTimer.Tick += async (_, _) => await PollServiceEventsAsync();
+            _servicePollTimer.Start();
+        });
+    }
+
+    private async Task PollServiceEventsAsync()
+    {
+        try
+        {
+            var resp = await _ipc.SendAsync(new() { Command = IpcCommandType.GetRecentEvents, IntValue = 15 });
+            if (!resp.Success || string.IsNullOrWhiteSpace(resp.JsonPayload)) return;
+            var events = System.Text.Json.JsonSerializer.Deserialize<List<ActivityLogEntry>>(resp.JsonPayload, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+            if (events is null || events.Count == 0) return;
+
+            if (!_serviceEventsSeeded)
+            {
+                foreach (var ev in events) _seenServiceEventIds.Add(ev.Id);
+                _serviceEventsSeeded = true;
+                return;
+            }
+
+            bool refresh = false;
+            foreach (var ev in events.OrderBy(e => e.TimestampUtc))
+            {
+                if (!_seenServiceEventIds.Add(ev.Id)) continue;
+                if (ev.Category is ActivityCategory.RealTime or ActivityCategory.Quarantine or ActivityCategory.Usb)
+                {
+                    refresh = true;
+                    if (Settings.NotificationsEnabled && ev.Severity >= ActivitySeverity.Info)
+                    {
+                        var icon = ev.Severity >= ActivitySeverity.Critical
+                            ? System.Windows.Forms.ToolTipIcon.Error
+                            : ev.Severity == ActivitySeverity.Warning
+                                ? System.Windows.Forms.ToolTipIcon.Warning
+                                : System.Windows.Forms.ToolTipIcon.Info;
+                        _tray.ShowNotification(ev.Title, ev.Details, icon, force: ev.Severity >= ActivitySeverity.Warning);
+                    }
+                }
+            }
+            if (refresh) await RefreshDashboardAsync();
+        }
+        catch { }
     }
 
     public async Task PersistWindowBoundsAsync(double width, double height, double left, double top)

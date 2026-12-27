@@ -238,3 +238,8 @@ public interface IHealthCheckService
 {
     Task<HealthCheckReport> RunCheckupAsync(bool serviceConnected, CancellationToken cancellationToken = default);
 }
+
+public interface IProtectionSelfTestService
+{
+    Task<ProtectionSelfTestReport> RunSelfTestAsync(bool serviceConnected, bool trayAvailable, bool notificationsEnabled, CancellationToken cancellationToken = default);
+}

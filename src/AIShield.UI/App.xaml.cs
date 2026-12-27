@@ -67,6 +67,7 @@ public partial class App : System.Windows.Application
         builder.Services.AddAIShieldReports();
 
         builder.Services.AddSingleton<IIpcClient, NamedPipeIpcClient>();
+        builder.Services.AddSingleton<IProtectionSelfTestService, ProtectionSelfTestService>();
         builder.Services.AddSingleton<TrayIconService>();
         builder.Services.AddSingleton<MainViewModel>();
         builder.Services.AddSingleton<MainWindow>();

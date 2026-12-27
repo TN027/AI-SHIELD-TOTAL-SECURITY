@@ -38,6 +38,8 @@ secrets.json
 # Large local ML models (not committed directly to Git)
 models/*.onnx
 models/*.zip
+# Small (5.2 KB) SHA-256-verified ClaMP ML.NET baseline model (CC BY 4.0 dataset)
+!models/aishield_clamp_mlnet.zip
 
 # OS files
 Thumbs.db

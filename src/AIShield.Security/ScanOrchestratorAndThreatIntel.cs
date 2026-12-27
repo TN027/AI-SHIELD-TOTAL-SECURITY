@@ -32,20 +32,26 @@ public static class ScanTargetResolver
         {
             case ScanType.Quick:
             case ScanType.SmartIncremental:
-                // Fast, non-hanging scoping targeting high-risk locations without crawling 100k+ IDE/cache files
-                Add("Startup locations", Environment.GetFolderPath(Environment.SpecialFolder.Startup));
-                Add("Startup locations", Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup));
-                Add("Downloads & Desktop", Path.Combine(user, "Downloads"), depth: 6, maxFiles: 10000);
-                Add("Downloads & Desktop", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), depth: 6, maxFiles: 10000);
-                Add("Temporary folders", Path.GetTempPath(), depth: 4, maxFiles: 8000);
-                Add("User programs", Path.Combine(localAppData, "Programs"), depth: 3, maxFiles: 5000);
+                // Fast, non-hanging scoping targeting real interactive user high-risk locations
+                // (works correctly even when running as LocalSystem inside AIShieldService!)
+                foreach (string st in UserShellFoldersResolver.ResolveStartupFolders())
+                    Add("Startup locations", st);
+                foreach (string dl in UserShellFoldersResolver.ResolveDownloadsFolders())
+                    Add("Downloads & Desktop", dl, depth: 6, maxFiles: 10000);
+                foreach (string dk in UserShellFoldersResolver.ResolveDesktopFolders())
+                    Add("Downloads & Desktop", dk, depth: 6, maxFiles: 10000);
+                foreach (string tp in UserShellFoldersResolver.ResolveTempFolders())
+                    Add("Temporary folders", tp, depth: 4, maxFiles: 8000);
+                if (!UserShellFoldersResolver.IsRunningAsSystemProfile())
+                    Add("User programs", Path.Combine(localAppData, "Programs"), depth: 3, maxFiles: 5000);
                 break;
             case ScanType.Downloads:
-                Add("Downloads folder", Path.Combine(user, "Downloads"));
+                foreach (string dl in UserShellFoldersResolver.ResolveDownloadsFolders())
+                    Add("Downloads folder", dl);
                 break;
             case ScanType.StartupLocations:
-                Add("Startup locations", Environment.GetFolderPath(Environment.SpecialFolder.Startup));
-                Add("Startup locations", Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup));
+                foreach (string st in UserShellFoldersResolver.ResolveStartupFolders())
+                    Add("Startup locations", st);
                 break;
             case ScanType.UsbDrive:
             case ScanType.ExternalDrive:
@@ -175,6 +181,7 @@ public sealed class ScanOrchestrator : IScanOrchestrator
             // Stage 2: Chunked batched ClamAV + YARA scanning with live progress per 250-file batch
             var batchEngines = _engines.OfType<IBatchScannerEngine>().Where(e => e.GetHealthStatus().IsAvailable).ToList();
             Dictionary<string, List<ScanFinding>> batchHits = new(StringComparer.OrdinalIgnoreCase);
+            ConcurrentBag<string> engineErrors = [];
             if (batchEngines.Count > 0 && toScan.Count > 0)
             {
                 int batchDone = 0;
@@ -185,6 +192,14 @@ public sealed class ScanOrchestrator : IScanOrchestrator
                     foreach (IBatchScannerEngine be in batchEngines)
                     {
                         var chunkRes = await be.ScanBatchAsync(chunk, settings, linked.Token);
+                        string? batchErr = be switch
+                        {
+                            ClamAvEngine ca => ca.LastBatchError,
+                            YaraEngine ya => ya.LastBatchError,
+                            _ => null
+                        };
+                        if (!string.IsNullOrWhiteSpace(batchErr) && !engineErrors.Contains(batchErr))
+                            engineErrors.Add(batchErr);
                         foreach (var kv in chunkRes)
                         {
                             if (!batchHits.TryGetValue(kv.Key, out var list)) { list = []; batchHits[kv.Key] = list; }
@@ -210,6 +225,12 @@ public sealed class ScanOrchestrator : IScanOrchestrator
                 {
                     batchHits.TryGetValue(item.File, out var preHits);
                     ScanFinding f = await ScanSingleStagedAsync(report.ScanId, item.File, settings, request.RunAiAnalysis && settings.AiAnalysisEnabled, preHits, ct);
+                    if (f.Verdict == ThreatVerdict.Unknown && f.RemediationStatus.StartsWith("Skipped", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Interlocked.Increment(ref skipped);
+                        Sample(skipSamples, $"{f.RemediationStatus}: {item.File}");
+                        return;
+                    }
                     long cur = Interlocked.Increment(ref scanned);
                     Interlocked.Add(ref bytes, item.Size);
                     if (f.Verdict >= ThreatVerdict.Suspicious) { findings.Add(f); Interlocked.Increment(ref threats); }
@@ -243,7 +264,28 @@ public sealed class ScanOrchestrator : IScanOrchestrator
             report.FilesScanned = scanned; report.CacheHits = cacheHits; report.FilesSkipped = skipped;
             report.BytesScanned = bytes; report.ThreatsDetected = report.Findings.Count;
             report.SkippedReasonsSample.AddRange(skipSamples.Take(50));
-            report.Status = report.ThreatsDetected > 0 ? ScanStatus.CompletedWithThreats : ScanStatus.Completed;
+            report.EngineErrors.AddRange(engineErrors.Distinct());
+
+            if (report.ThreatsDetected > 0)
+            {
+                report.Status = ScanStatus.CompletedWithThreats;
+            }
+            else if (request.ScanType == ScanType.SingleFile && scanned == 0 && cacheHits == 0 && skipped > 0)
+            {
+                report.Status = ScanStatus.Failed;
+                report.ErrorMessage = skipSamples.FirstOrDefault() ?? "Target file could not be accessed or was removed before scanning (check Microsoft Defender Protection History).";
+            }
+            else if (report.EngineErrors.Count > 0 && scanned == 0 && cacheHits == 0)
+            {
+                report.Status = ScanStatus.Failed;
+                report.ErrorMessage = string.Join(" | ", report.EngineErrors.Take(3));
+            }
+            else
+            {
+                report.Status = ScanStatus.Completed;
+                if (report.EngineErrors.Count > 0)
+                    report.ErrorMessage = $"Completed with engine warning(s): {string.Join(" | ", report.EngineErrors.Take(2))}";
+            }
         }
         catch (OperationCanceledException)
         {
@@ -260,8 +302,12 @@ public sealed class ScanOrchestrator : IScanOrchestrator
             $"{request.ScanType} scan {report.Status}",
             $"Scanned {report.FilesScanned} ({report.CacheHits} cached), skipped {report.FilesSkipped}, threats {report.ThreatsDetected} in {report.Duration.TotalSeconds:0.2}s ({report.FilesPerSecond:0.#} files/s)."), CancellationToken.None);
 
-        Emit(progress, new(report.ScanId, request.ScanType, report.Status, "Completed", "", report.FilesScanned, report.CacheHits, report.FilesScanned + report.CacheHits, false, report.FilesSkipped, report.ThreatsDetected, report.FilesPerSecond, report.Duration, TimeSpan.Zero,
-            report.Status == ScanStatus.CompletedWithThreats ? $"{report.ThreatsDetected} threat(s) detected." : "Scan Completed Successfully."));
+        Emit(progress, new(report.ScanId, request.ScanType, report.Status, report.Status == ScanStatus.Failed ? "Failed" : "Completed", "", report.FilesScanned, report.CacheHits, report.FilesScanned + report.CacheHits, false, report.FilesSkipped, report.ThreatsDetected, report.FilesPerSecond, report.Duration, TimeSpan.Zero,
+            report.Status == ScanStatus.CompletedWithThreats
+                ? $"{report.ThreatsDetected} threat(s) detected."
+                : report.Status == ScanStatus.Failed
+                    ? (report.ErrorMessage ?? "Scan failed.")
+                    : (report.EngineErrors.Count > 0 ? report.ErrorMessage ?? "Scan completed with warnings." : "Scan Completed Successfully.")));
         return report;
     }
 
@@ -269,16 +315,29 @@ public sealed class ScanOrchestrator : IScanOrchestrator
     {
         long size = 0;
         string sha = string.Empty;
+        string? accessIssue = null;
         try
         {
             FileInfo fi = new(filePath);
-            if (fi.Exists)
-            {
-                size = fi.Length;
-                if (size <= settings.MaxFileSizeBytes) sha = await PathGuard.ComputeSha256Async(filePath, ct);
-            }
+            if (!fi.Exists)
+                return new() { ScanId = scanId, FilePath = filePath, FileName = Path.GetFileName(filePath), Verdict = ThreatVerdict.Unknown, RemediationStatus = "Skipped (file disappeared — may have been removed by Microsoft Defender)" };
+            size = fi.Length;
+            if (size <= settings.MaxFileSizeBytes) sha = await PathGuard.ComputeSha256Async(filePath, ct);
         }
-        catch { }
+        catch (IOException ex)
+        {
+            bool defenderBlock = (ex.HResult & 0xFFFF) == 225;
+            accessIssue = defenderBlock
+                ? "Skipped (blocked by Windows / Microsoft Defender — ERROR_VIRUS_INFECTED)"
+                : $"Skipped (IO error: {ex.Message})";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            accessIssue = "Skipped (access denied — locked or protected by another security product)";
+        }
+
+        if (accessIssue is not null && (preHits is null || preHits.Count == 0))
+            return new() { ScanId = scanId, FilePath = filePath, FileName = Path.GetFileName(filePath), Verdict = ThreatVerdict.Unknown, RemediationStatus = accessIssue };
 
         List<ScanFinding> hits = [];
         if (preHits is { Count: > 0 }) hits.AddRange(preHits);

@@ -159,13 +159,63 @@ public static class StaticFeatureExtractor
     [DllImport("wintrust.dll", CharSet = CharSet.Unicode)] private static extern int WinVerifyTrust(IntPtr hwnd, ref Guid pgActionID, ref WINTRUST_DATA pWVTData);
 }
 
+public sealed class ClampPeFeatureRow
+{
+    public bool Label { get; set; }
+    public float NumberOfSections { get; set; }
+    public float SectionAlignmentOk { get; set; }
+    public float FileAlignmentOk { get; set; }
+    public float SizeOfImageOk { get; set; }
+    public float SizeOfHeadersOk { get; set; }
+    public float HasCheckSum { get; set; }
+    public float Subsystem { get; set; }
+    public float RelocsStripped { get; set; }
+    public float DebugStripped { get; set; }
+    public float IsDll { get; set; }
+    public float DynamicBase { get; set; }
+    public float NxCompat { get; set; }
+    public float NoSeh { get; set; }
+    public float TerminalServerAware { get; set; }
+    public float SusSections { get; set; }
+    public float NonSusSections { get; set; }
+    public float EText { get; set; }
+    public float EData { get; set; }
+    public float LogFileSize { get; set; }
+    public float EFile { get; set; }
+    public float HasFileInfo { get; set; }
+}
+
+public sealed class ClampPePrediction
+{
+    public bool PredictedLabel { get; set; }
+    public float Score { get; set; }
+    public float Probability { get; set; }
+}
+
+public sealed class ClampModelManifest
+{
+    public string ModelName { get; init; } = string.Empty;
+    public string Version { get; init; } = string.Empty;
+    public string Format { get; init; } = "MLNetZip";
+    public string ModelFileName { get; init; } = string.Empty;
+    public string ExpectedSha256 { get; init; } = string.Empty;
+    public string License { get; init; } = string.Empty;
+    public string Provenance { get; init; } = string.Empty;
+    public int FeatureCount { get; init; } = 21;
+    public double SuspiciousThreshold { get; init; } = 0.65;
+    public double LikelyMaliciousThreshold { get; init; } = 0.85;
+}
+
 public sealed class OnnxThreatAnalyzer : IAiThreatAnalyzer, IDisposable
 {
+    private static readonly HashSet<string> BenignSectionNames = new([".text", ".data", ".rdata", ".idata", ".edata", ".rsrc", ".bss", ".crt", ".tls"], StringComparer.Ordinal);
     private readonly AIShieldStorageOptions _storage;
     private readonly ILogger<OnnxThreatAnalyzer> _logger;
     private readonly object _sync = new();
     private InferenceSession? _session;
     private AiModelManifest? _manifest;
+    private PredictionEngine<ClampPeFeatureRow, ClampPePrediction>? _mlNetEngine;
+    private ClampModelManifest? _clampManifest;
     private AiModelValidationResult _status = new(false, true, "Unavailable", "N/A", "N/A", "AI Protection Unavailable.");
 
     public OnnxThreatAnalyzer(AIShieldStorageOptions storage, ILogger<OnnxThreatAnalyzer> logger) { _storage = storage; _logger = logger; ReloadModel(); }
@@ -176,36 +226,70 @@ public sealed class OnnxThreatAnalyzer : IAiThreatAnalyzer, IDisposable
         lock (_sync)
         {
             _session?.Dispose(); _session = null; _manifest = null;
+            _mlNetEngine = null; _clampManifest = null;
             string modelsDir = _storage.EffectiveModelsReadDirectory;
-            string manifestPath = Path.Combine(modelsDir, "model.manifest.json");
-            if (!File.Exists(manifestPath))
-            {
-                _status = new(false, true, "Unavailable", "N/A", "N/A", "AI Protection Unavailable: no validated ONNX model installed. Signature scanning remains active; static PE heuristics available.", manifestPath);
-                return _status;
-            }
-            try
-            {
-                AiModelManifest? m = JsonSerializer.Deserialize<AiModelManifest>(File.ReadAllText(manifestPath), new JsonSerializerOptions(JsonSerializerDefaults.Web));
-                if (m is null || string.IsNullOrWhiteSpace(m.ModelFileName) || string.IsNullOrWhiteSpace(m.License) || !PathGuard.IsValidSha256Hex(m.ExpectedSha256))
-                    return _status = new(false, true, "Invalid manifest", "N/A", "Unknown", "Model manifest invalid or missing required fields.", manifestPath);
-                if (m.FeatureCount != StaticFileFeatures.FeatureVectorLength)
-                    return _status = new(false, true, m.ModelName, m.Version, m.License, $"Feature count mismatch (expected {StaticFileFeatures.FeatureVectorLength}).", manifestPath);
-                string modelPath = Path.GetFullPath(Path.Combine(modelsDir, PathGuard.SanitizeFileName(m.ModelFileName)));
-                if (!PathGuard.IsSubPathOf(modelPath, modelsDir) || !File.Exists(modelPath))
-                    return _status = new(false, true, m.ModelName, m.Version, m.License, "ONNX model file missing.", manifestPath);
-                if (!string.Equals(PathGuard.ComputeSha256(modelPath), m.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
-                    return _status = new(false, true, m.ModelName, m.Version, m.License, "ONNX model SHA-256 integrity verification FAILED. Refusing to load.", manifestPath);
+            string onnxManifestPath = Path.Combine(modelsDir, "model.manifest.json");
+            string clampManifestPath = Path.Combine(modelsDir, "clamp_model.manifest.json");
 
-                using SessionOptions opts = new() { IntraOpNumThreads = 1, InterOpNumThreads = 1, GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_BASIC };
-                _session = new InferenceSession(modelPath, opts);
-                _manifest = m;
-                return _status = new(true, false, m.ModelName, m.Version, m.License, $"Validated ONNX model loaded ({m.ModelName} v{m.Version}).", manifestPath);
-            }
-            catch (Exception ex)
+            // Priority 1: custom validated ONNX model (if explicitly deployed)
+            if (File.Exists(onnxManifestPath))
             {
-                _logger.LogWarning(ex, "ONNX model load failed.");
-                return _status = new(false, true, "Load error", "N/A", "N/A", $"AI Protection Unavailable: {ex.Message}", manifestPath);
+                try
+                {
+                    AiModelManifest? m = JsonSerializer.Deserialize<AiModelManifest>(File.ReadAllText(onnxManifestPath), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                    if (m is null || string.IsNullOrWhiteSpace(m.ModelFileName) || string.IsNullOrWhiteSpace(m.License) || !PathGuard.IsValidSha256Hex(m.ExpectedSha256))
+                        return _status = new(false, true, "Invalid manifest", "N/A", "Unknown", "Model manifest invalid or missing required fields.", onnxManifestPath);
+                    if (m.FeatureCount != StaticFileFeatures.FeatureVectorLength)
+                        return _status = new(false, true, m.ModelName, m.Version, m.License, $"Feature count mismatch (expected {StaticFileFeatures.FeatureVectorLength}).", onnxManifestPath);
+                    string modelPath = Path.GetFullPath(Path.Combine(modelsDir, PathGuard.SanitizeFileName(m.ModelFileName)));
+                    if (!PathGuard.IsSubPathOf(modelPath, modelsDir) || !File.Exists(modelPath))
+                        return _status = new(false, true, m.ModelName, m.Version, m.License, "ONNX model file missing.", onnxManifestPath);
+                    if (!string.Equals(PathGuard.ComputeSha256(modelPath), m.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+                        return _status = new(false, true, m.ModelName, m.Version, m.License, "ONNX model SHA-256 integrity verification FAILED. Refusing to load.", onnxManifestPath);
+
+                    using SessionOptions opts = new() { IntraOpNumThreads = 1, InterOpNumThreads = 1, GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_BASIC };
+                    _session = new InferenceSession(modelPath, opts);
+                    _manifest = m;
+                    return _status = new(true, false, m.ModelName, m.Version, m.License, $"Validated ONNX model loaded ({m.ModelName} v{m.Version}).", onnxManifestPath);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "ONNX model load failed.");
+                    return _status = new(false, true, "Load error", "N/A", "N/A", $"AI Protection Unavailable: {ex.Message}", onnxManifestPath);
+                }
             }
+
+            // Priority 2: bundled SHA-256-verified ML.NET ClaMP model (21 architecture-invariant PE features, CC BY 4.0)
+            if (File.Exists(clampManifestPath))
+            {
+                try
+                {
+                    ClampModelManifest? cm = JsonSerializer.Deserialize<ClampModelManifest>(File.ReadAllText(clampManifestPath), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                    if (cm is null || string.IsNullOrWhiteSpace(cm.ModelFileName) || string.IsNullOrWhiteSpace(cm.License) || !PathGuard.IsValidSha256Hex(cm.ExpectedSha256))
+                        return _status = new(false, true, "Invalid manifest", "N/A", "Unknown", "ML.NET model manifest invalid.", clampManifestPath);
+                    if (cm.FeatureCount != 21)
+                        return _status = new(false, true, cm.ModelName, cm.Version, cm.License, $"ML.NET feature count mismatch (expected 21, got {cm.FeatureCount}).", clampManifestPath);
+                    string modelPath = Path.GetFullPath(Path.Combine(modelsDir, PathGuard.SanitizeFileName(cm.ModelFileName)));
+                    if (!PathGuard.IsSubPathOf(modelPath, modelsDir) || !File.Exists(modelPath))
+                        return _status = new(false, true, cm.ModelName, cm.Version, cm.License, "ML.NET model file missing.", clampManifestPath);
+                    if (!string.Equals(PathGuard.ComputeSha256(modelPath), cm.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+                        return _status = new(false, true, cm.ModelName, cm.Version, cm.License, "ML.NET model SHA-256 integrity verification FAILED. Refusing to load.", clampManifestPath);
+
+                    MLContext ml = new(42);
+                    ITransformer trained = ml.Model.Load(modelPath, out _);
+                    _mlNetEngine = ml.Model.CreatePredictionEngine<ClampPeFeatureRow, ClampPePrediction>(trained);
+                    _clampManifest = cm;
+                    return _status = new(true, false, cm.ModelName, cm.Version, cm.License, $"Validated local ML.NET model active ({cm.ModelName} v{cm.Version}, 21 PE features).", clampManifestPath);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "ML.NET ClaMP model load failed.");
+                    return _status = new(false, true, "Load error", "N/A", "N/A", $"AI Protection Unavailable: {ex.Message}", clampManifestPath);
+                }
+            }
+
+            _status = new(false, true, "Unavailable", "N/A", "N/A", "AI Protection Unavailable: no validated ONNX or ML.NET model installed. Signature scanning remains active; static PE heuristics available.", onnxManifestPath);
+            return _status;
         }
     }
 
@@ -229,11 +313,105 @@ public sealed class OnnxThreatAnalyzer : IAiThreatAnalyzer, IDisposable
                 }
                 catch { }
             }
+
+            if (_mlNetEngine is not null && _clampManifest is not null && f.IsPortableExecutable)
+            {
+                try
+                {
+                    ClampPeFeatureRow? row = ExtractClampRow(filePath);
+                    if (row is not null)
+                    {
+                        ClampPePrediction pred = _mlNetEngine.Predict(row);
+                        double prob = Math.Clamp(double.IsFinite(pred.Probability) ? pred.Probability : 0, 0, 1);
+                        List<string> reasons = [.. f.StructuralFlags, $"Local ML.NET model ({_clampManifest.ModelName} v{_clampManifest.Version}) probability: {prob:P1}."];
+                        // Reduce false positives on validly Authenticode-signed OS/vendor binaries without blindly clearing threats
+                        if (f.IsSigned && f.IsSignatureValid && prob < 0.92)
+                        {
+                            prob = Math.Round(prob * 0.5, 3);
+                            reasons.Add($"Authenticode signature verified ({f.SignerSubject ?? "trusted signer"}); ML score damped.");
+                        }
+                        return Build(filePath, f, Math.Round(prob, 3), DetectionEngine.AiOnnxModel, $"ML.NET: {_clampManifest.ModelName} v{_clampManifest.Version}", _clampManifest.SuspiciousThreshold, _clampManifest.LikelyMaliciousThreshold, reasons);
+                    }
+                }
+                catch (Exception ex) { _logger.LogDebug(ex, "ML.NET inference failed for {Path}", filePath); }
+            }
         }
 
-        double hs = ComputeHeuristicScore(f, out List<string> reasons);
-        return Build(filePath, f, hs, DetectionEngine.StaticHeuristic, "AI Protection Unavailable (static PE heuristics)", 0.45, 0.78, reasons);
+        double hs = ComputeHeuristicScore(f, out List<string> hReasons);
+        return Build(filePath, f, hs, DetectionEngine.StaticHeuristic, _mlNetEngine is not null ? "Static PE heuristics (non-PE file)" : "AI Protection Unavailable (static PE heuristics)", 0.45, 0.78, hReasons);
     }, cancellationToken);
+
+    private static ClampPeFeatureRow? ExtractClampRow(string path)
+    {
+        if (!PeFile.TryParse(path, out PeFile? pe) || pe?.ImageNtHeaders is null) return null;
+        var fh = pe.ImageNtHeaders.FileHeader;
+        var oh = pe.ImageNtHeaders.OptionalHeader;
+        HashSet<string> names = new(StringComparer.Ordinal);
+        double eText = 0, eData = 0;
+        if (pe.ImageSectionHeaders is not null)
+        {
+            foreach (var s in pe.ImageSectionHeaders)
+            {
+                string sn = (s.Name ?? "").Split('\0')[0];
+                names.Add(sn);
+                if (sn == ".text") eText = ComputeSliceEntropy(path, s.PointerToRawData, s.SizeOfRawData);
+                else if (sn == ".data") eData = ComputeSliceEntropy(path, s.PointerToRawData, s.SizeOfRawData);
+            }
+        }
+        int nonSus = names.Count(BenignSectionNames.Contains);
+        int sus = Math.Max(0, (pe.ImageSectionHeaders?.Length ?? 0) - nonSus);
+        bool hasVi = false;
+        try
+        {
+            var vi = FileVersionInfo.GetVersionInfo(path);
+            hasVi = !string.IsNullOrEmpty(vi.FileVersion) && !string.IsNullOrEmpty(vi.ProductVersion) &&
+                    !string.IsNullOrEmpty(vi.ProductName) && !string.IsNullOrEmpty(vi.CompanyName);
+        }
+        catch { }
+        ushort fc = (ushort)fh.Characteristics;
+        ushort dc = (ushort)oh.DllCharacteristics;
+        uint sa = oh.SectionAlignment, fa = oh.FileAlignment;
+        bool faOk = sa >= 512 ? (fa % 2 == 0 && fa >= 512 && fa <= 65536) : fa == sa;
+        long len = new FileInfo(path).Length;
+        return new ClampPeFeatureRow
+        {
+            NumberOfSections = fh.NumberOfSections,
+            SectionAlignmentOk = sa >= fa ? 1f : 0f,
+            FileAlignmentOk = faOk ? 1f : 0f,
+            SizeOfImageOk = sa > 0 && oh.SizeOfImage % sa == 0 ? 1f : 0f,
+            SizeOfHeadersOk = fa > 0 && oh.SizeOfHeaders % fa == 0 ? 1f : 0f,
+            HasCheckSum = oh.CheckSum > 0 ? 1f : 0f,
+            Subsystem = (float)oh.Subsystem,
+            RelocsStripped = (fc & 0x0001) != 0 ? 1f : 0f,
+            DebugStripped = (fc & 0x0200) != 0 ? 1f : 0f,
+            IsDll = (fc & 0x2000) != 0 ? 1f : 0f,
+            DynamicBase = (dc & 0x0040) != 0 ? 1f : 0f,
+            NxCompat = (dc & 0x0100) != 0 ? 1f : 0f,
+            NoSeh = (dc & 0x0400) != 0 ? 1f : 0f,
+            TerminalServerAware = (dc & 0x8000) != 0 ? 1f : 0f,
+            SusSections = sus,
+            NonSusSections = nonSus,
+            EText = (float)eText,
+            EData = (float)eData,
+            LogFileSize = (float)Math.Log10(Math.Max(len, 1)),
+            EFile = (float)ComputeSliceEntropy(path, 0, Math.Min(len, 4 * 1024 * 1024)),
+            HasFileInfo = hasVi ? 1f : 0f
+        };
+    }
+
+    private static double ComputeSliceEntropy(string path, long offset, long len)
+    {
+        if (len <= 0) return 0;
+        using FileStream fs = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (offset >= fs.Length) return 0;
+        fs.Seek(offset, SeekOrigin.Begin);
+        int toRead = (int)Math.Min(len, Math.Min(fs.Length - offset, 4 * 1024 * 1024));
+        byte[] buf = new byte[Math.Min(toRead, 65536)]; long[] cnt = new long[256]; long tot = 0;
+        while (tot < toRead) { int r = fs.Read(buf, 0, (int)Math.Min(buf.Length, toRead - tot)); if (r <= 0) break; for (int i = 0; i < r; i++) cnt[buf[i]]++; tot += r; }
+        if (tot == 0) return 0;
+        double e = 0; for (int i = 0; i < 256; i++) if (cnt[i] > 0) { double p = (double)cnt[i] / tot; e -= p * Math.Log2(p); }
+        return e;
+    }
 
     public static double ComputeHeuristicScore(StaticFileFeatures f, out List<string> reasons)
     {

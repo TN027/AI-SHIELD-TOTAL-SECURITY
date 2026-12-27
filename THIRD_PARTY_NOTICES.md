@@ -16,5 +16,8 @@ AI Shield Total Security's original source code is MIT-licensed (`LICENSE`).
 - `Microsoft.ML`, `Microsoft.ML.OnnxRuntime` (MIT)
 - `xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk` (Apache-2.0 / MIT)
 
+## Local Machine Learning Model & Dataset
+- **ClaMP (`ClaMP_Integrated-5184.csv`)** — Creative Commons Attribution 4.0 International (CC BY 4.0). Ajit Kumar, K.S. Kuppusamy, and G. Aghila, *A learning model to detect maliciousness of portable executable using integrated feature set*. Source: https://github.com/urwithajit9/ClaMP. Used solely to train the bundled 5.2 KB `AIShield-ClaMP-MLNet-SDCA` model offline with `Microsoft.ML` 4.0.2 (zero live malware execution).
+
 ## Installer
 - **Inno Setup 6** — Inno Setup License (https://jrsoftware.org/isinfo.php)

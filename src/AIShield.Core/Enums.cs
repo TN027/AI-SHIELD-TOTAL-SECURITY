@@ -195,6 +195,14 @@ public enum DatabaseHealthState
     Unavailable = 3
 }
 
+public enum SelfTestStatus
+{
+    Pass = 0,
+    Fail = 1,
+    Unavailable = 2,
+    NotVerified = 3
+}
+
 public enum IpcCommandType
 {
     GetStatus = 1,
@@ -218,5 +226,6 @@ public enum IpcCommandType
     GetDatabaseHealth = 19,
     GetParentalPolicy = 20,
     SaveParentalPolicy = 21,
-    VerifyParentalPin = 22
+    VerifyParentalPin = 22,
+    RunSelfTest = 23
 }

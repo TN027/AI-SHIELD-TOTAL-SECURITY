@@ -99,6 +99,7 @@ jobs:
           Copy-Item "artifacts/publish/service/*" "$stage/service" -Recurse -Force
           Copy-Item "browser-extension" "$stage/browser-extension" -Recurse -Force
           Copy-Item "tools/rules" "$stage/rules" -Recurse -Force
+          Copy-Item "models" "$stage/models" -Recurse -Force
           Copy-Item "LICENSE","THIRD_PARTY_NOTICES.md","README.md" $stage -Force
           @(
             "AI Shield Total Security v${{ steps.ver.outputs.app_version }} — Portable Package (win-x64)",
@@ -263,15 +264,16 @@ jobs:
             > **Preview / Unsigned Build Notice:** `SIGNING_STATUS.txt` marks this release as `UNSIGNED`. Verify `SHA256SUMS.txt` before running `AIShieldSetup.exe`.
 
             ### Highlights
+            - **Critical Antivirus Detection Fixes (v1.2.0):** Fixed empty-`ProgramData` definitions shadowing `%LocalAppData%` CVDs, fixed YARA 4.6.0 Win64 `--scan-list` UTF-16LE no-BOM encoding bug, fixed `AIShieldService` (`LocalSystem`) real-time user-folder resolution (including OneDrive Desktop), proper ClamAV exit-code `0`/`1`/`2` & error propagation, EICAR trailing-whitespace spec tolerance, shared IPC definition updates (`6m` timeout), and live tray notification polling.
+            - **Validated Local ML.NET Classifier (`AIShield-ClaMP-MLNet-SDCA` v1.2.0):** 5.2 KB SHA-256-verified model trained offline on `ClaMP_Integrated-5184.csv` (CC BY 4.0, 5,210 real PE samples; 95.11% acc, 94.75% prec, 95.96% recall, 0.984 AUC, 5.82% FPR `@0.50`, 0/55 Win11 benign FP). Advisory only — never auto-deletes solely on AI score.
+            - **Built-In 12-Point Protection Self-Test (`Settings -> Self-Test`)** reporting honest `PASS` / `FAIL` / `UNAVAILABLE` / `NOT VERIFIED`.
             - **Zero External Analysis APIs** (no API keys, accounts, ads, subscriptions, or telemetry).
             - **ClamAV 1.5.5 + FreshClam**, **YARA 4.6.0**, **Microsoft Defender**, **Real-Time Monitoring**, **Smart Incremental Scan**, **Quarantine (`.asq`)**.
-            - **Split SQLite Architecture (schema v3):** Hardened `SYSTEM`/Admin-only `%ProgramData%\AIShield\Database\security.db` & `Quarantine\` + per-user writable `%LocalAppData%\AIShield\Database\user.db` (fixes `SQLite Error 8`).
-            - **AI Shield Ad Blocker & Anti-Phishing** + MV3 browser extension (`browser-extension/` for Edge, Chrome, Brave, Firefox 115+) + reversible hosts-file domain blocking.
-            - **Family Protection & Parental Control** (PBKDF2-SHA256 PIN, 5-attempt lockout, schedules, hosts/extension sync).
-            - **PC Health Checkup**, **Advanced Cleaner (Quick/Custom)**, **Storage Analyzer & SHA-256 Duplicate Finder**, **SSD/HDD-aware Optimization**.
+            - **Split SQLite Architecture (schema v3):** Hardened `SYSTEM`/Admin-only `%ProgramData%\AIShield\Database\security.db` & `Quarantine\` + per-user writable `%LocalAppData%\AIShield\Database\user.db`.
+            - **AI Shield Ad Blocker & Anti-Phishing** + MV3 browser extension (`browser-extension/`), **Family Protection & Parental Control**, **PC Health Checkup**, **Advanced Cleaner**, **Storage Analyzer & SHA-256 Duplicate Finder**.
 
             ### Known Limitations
-            - Local ONNX model not bundled (`cycloevan/ember-model` requires 2,568-feature EMBER2024 parity; AI Detection reports **Unavailable** honestly alongside static PE heuristics).
+            - `AIShield-ClaMP-MLNet-SDCA` uses the 1992–2012 ClaMP dataset (CC BY 4.0); complements signature engines and never auto-deletes alone. (`cycloevan/ember-model` 2,568-feature ONNX remains unbundled.)
             - Browser extension requires manual load (`Developer mode -> Load unpacked`).
             - Unsigned EXE triggers standard Windows SmartScreen warnings.
           files: |

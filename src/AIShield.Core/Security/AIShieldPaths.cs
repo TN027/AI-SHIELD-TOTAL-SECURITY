@@ -5,7 +5,7 @@ public static class AIShieldPaths
     public const string ProductName = "AI Shield Total Security";
     public const string ShortName = "AI Shield";
     public const string Tagline = "Smarter Protection. A Safer You.";
-    public const string CurrentVersion = "1.1.0";
+    public const string CurrentVersion = "1.2.0";
     public const string PipeName = "AIShield.Service.v1";
     public const string ServiceName = "AIShieldService";
     public const string RepositorySlug = "AI-SHIELD-TOTAL-SECURITY";
@@ -45,6 +45,7 @@ public static class AIShieldPaths
     public static string BundledClamAvDirectory => Path.Combine(BundledEnginesDirectory, "clamav");
     public static string BundledYaraDirectory => Path.Combine(BundledEnginesDirectory, "yara");
     public static string BundledRulesDirectory => Path.Combine(AppInstallDirectory, "rules");
+    public static string BundledModelsDirectory => Path.Combine(AppInstallDirectory, "models");
 
     /// <summary>Returns the canonical service-owned ProgramData root (for AIShield.Service only).</summary>
     public static string ResolveServiceDataRoot()

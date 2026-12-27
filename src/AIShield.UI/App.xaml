@@ -13,6 +13,7 @@
       <conv:BoolToVisibilityConverter x:Key="InvBoolToVis" Invert="True" />
       <conv:HealthBrushConverter x:Key="HealthBrush" />
       <conv:ProgressToArcDashConverter x:Key="ProgressToArcDash" />
+      <conv:InverseBoolConverter x:Key="InverseBool" />
     </ResourceDictionary>
   </Application.Resources>
 </Application>

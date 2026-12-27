@@ -273,7 +273,7 @@ public sealed class AIShieldModulesTests : IDisposable
         var analysis = await cleaner.AnalyzeAsync([CleanerCategoryKind.ThumbnailCache]);
         Assert.NotNull(analysis);
 
-        // Verify batched YARA --scan-list executes once for multiple clean files (if staged)
+        // Verify batched YARA UTF-16LE (no BOM) --scan-list executes cleanly AND detects benign heuristic fixture
         string repoRoot = FindRepoRoot();
         string stagedYara = Path.Combine(repoRoot, "installer", "staged", "engines", "yara", "yara64.exe");
         string ruleFile = Path.Combine(repoRoot, "tools", "rules", "aishield_baseline.yar");
@@ -288,11 +288,17 @@ public sealed class AIShieldModulesTests : IDisposable
                 await File.WriteAllTextAsync(f, $"Clean note #{i}");
                 files.Add(f);
             }
+            string psProbe = Path.Combine(yRoot, "benign_ps_probe.txt");
+            await File.WriteAllTextAsync(psProbe, "powershell -encodedcommand TEST_HARMLESS DownloadString Invoke-Expression");
+            files.Add(psProbe);
             string listFile = Path.Combine(yRoot, "list.txt");
-            await File.WriteAllLinesAsync(listFile, files);
+            await YaraEngine.WriteYaraScanListAsync(listFile, files);
             var yRes = await ProcessRunner.RunAsync(stagedYara, ["-f", "-N", "-w", "-p", "2", "-a", "20", "-k", "16384", "--scan-list", ruleFile, listFile], TimeSpan.FromSeconds(25));
             Assert.Equal(0, yRes.ExitCode);
-            Assert.Empty(YaraEngine.ParseYaraOutput(yRes.StandardOutput));
+            Assert.DoesNotContain("could not open", yRes.StandardError, StringComparison.OrdinalIgnoreCase);
+            var parsed = YaraEngine.ParseYaraOutput(yRes.StandardOutput);
+            Assert.Single(parsed);
+            Assert.Equal("Heuristic_Encoded_PowerShell_Download", parsed[0].RuleName);
         }
     }
 
@@ -546,11 +552,76 @@ public sealed class AIShieldModulesTests : IDisposable
         Assert.Equal(3, Directory.GetFiles(dupDir).Length); // zero auto-deletion
 
         // Version & About branding verification
-        Assert.Equal("1.1.0", AIShield.Core.Security.AIShieldPaths.CurrentVersion);
+        Assert.Equal("1.2.0", AIShield.Core.Security.AIShieldPaths.CurrentVersion);
         string settingsXaml = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "AIShield.UI", "Views", "SettingsView.xaml"));
         Assert.Contains("Ravi Patidar", settingsXaml);
         Assert.Contains("Made in India", settingsXaml);
         Assert.Contains("Made For India", settingsXaml);
+        Assert.Contains("Run Protection Self-Test", settingsXaml);
+    }
+
+    [Fact]
+    public async Task CriticalDetectionFixes_EicarSpec_StorageFallback_ShellFolders_AndClaMpModel_Work()
+    {
+        // 1. EICAR spec detector (exact 68 B, CRLF 70 B, space-padded 128 B; rejects 129 B & non-whitespace trailing data)
+        byte[] eicar68 = System.Text.Encoding.ASCII.GetBytes(AIShield.Core.Security.PathGuard.BuildStandardEicarTestString());
+        Assert.True(AIShield.Core.Security.EicarDetector.IsOfficialEicarContent(eicar68, out bool ws68));
+        Assert.False(ws68);
+        byte[] eicar70 = [.. eicar68, (byte)'\r', (byte)'\n'];
+        Assert.True(AIShield.Core.Security.EicarDetector.IsOfficialEicarContent(eicar70, out bool ws70));
+        Assert.True(ws70);
+        byte[] eicar128 = [.. eicar68, .. Enumerable.Repeat((byte)' ', 60)];
+        Assert.True(AIShield.Core.Security.EicarDetector.IsOfficialEicarContent(eicar128, out _));
+        byte[] eicar129 = [.. eicar68, .. Enumerable.Repeat((byte)' ', 61)];
+        Assert.False(AIShield.Core.Security.EicarDetector.IsOfficialEicarContent(eicar129, out _));
+        byte[] eicarGarbage = [.. eicar68, (byte)'X'];
+        Assert.False(AIShield.Core.Security.EicarDetector.IsOfficialEicarContent(eicarGarbage, out _));
+
+        // 2. EffectiveDefinitionsReadDirectory falls back to local .cvd folder when SharedReadRoot\Definitions has no CVDs
+        string sharedRoot = Path.Combine(_root, "shared_empty");
+        Directory.CreateDirectory(Path.Combine(sharedRoot, "Definitions"));
+        File.WriteAllText(Path.Combine(sharedRoot, "Definitions", "parental_browser_rules.json"), "{}");
+        Directory.CreateDirectory(_storage.DefinitionsDirectory);
+        File.WriteAllBytes(Path.Combine(_storage.DefinitionsDirectory, "main.cvd"), new byte[600]);
+        AIShieldStorageOptions splitOpts = new() { DataRoot = _root, SharedReadRoot = sharedRoot };
+        Assert.Equal(_storage.DefinitionsDirectory, splitOpts.EffectiveDefinitionsReadDirectory);
+        File.WriteAllBytes(Path.Combine(sharedRoot, "Definitions", "main.cvd"), new byte[600]);
+        Assert.Equal(Path.Combine(sharedRoot, "Definitions"), splitOpts.EffectiveDefinitionsReadDirectory);
+
+        // 3. UserShellFoldersResolver resolves real folders (never empty for Temp)
+        Assert.NotEmpty(AIShield.Core.Security.UserShellFoldersResolver.ResolveTempFolders());
+        Assert.NotEmpty(AIShield.Core.Security.UserShellFoldersResolver.ResolveStartupFolders());
+
+        // 4. Bundled ClaMP ML.NET model loads with SHA-256 verification and classifies benign System32 cmd.exe cleanly
+        string repoModels = Path.Combine(FindRepoRoot(), "models");
+        string modelCopyDir = Path.Combine(_root, "Models");
+        Directory.CreateDirectory(modelCopyDir);
+        foreach (string mf in Directory.GetFiles(repoModels))
+            File.Copy(mf, Path.Combine(modelCopyDir, Path.GetFileName(mf)), true);
+        using OnnxThreatAnalyzer ai = new(_storage, NullLogger<OnnxThreatAnalyzer>.Instance);
+        var aiStatus = ai.GetModelStatus();
+        Assert.True(aiStatus.IsModelLoaded, aiStatus.StatusMessage);
+        Assert.Contains("ClaMP", aiStatus.ModelName);
+        string cmdExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+        if (File.Exists(cmdExe))
+        {
+            var res = await ai.AnalyzeFileAsync(cmdExe);
+            Assert.Equal(DetectionEngine.AiOnnxModel, res.EngineUsed);
+            Assert.Equal(ThreatVerdict.NoThreatDetected, res.Verdict);
+        }
+
+        // 5. Missing single-file target must report ScanStatus.Failed (never fake clean!)
+        SqliteDatabase db = new(_storage, NullLogger<SqliteDatabase>.Instance);
+        SqliteSettingsStore settings = new(db, NullLogger<SqliteSettingsStore>.Instance);
+        SqliteScanHistoryRepository scans = new(db);
+        SqliteScanCacheRepository cache = new(db);
+        SqliteActivityRepository acts = new(db);
+        ProtectedSystemGuard guard = new();
+        FreshClamUpdater upd = new(_storage, acts, NullLogger<FreshClamUpdater>.Instance);
+        ScanOrchestrator orch = new([new StaticSignatureEngine(_storage)], ai, settings, scans, cache, acts, guard, upd, NullLogger<ScanOrchestrator>.Instance);
+        string missing = Path.Combine(_root, "removed_by_defender.com");
+        var missingReport = await orch.RunScanAsync(new(ScanType.SingleFile, [missing]));
+        Assert.Equal(ScanStatus.Failed, missingReport.Status);
     }
 
     public void Dispose() { try { if (Directory.Exists(_root)) Directory.Delete(_root, true); } catch { } }

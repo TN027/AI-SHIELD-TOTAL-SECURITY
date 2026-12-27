@@ -41,6 +41,30 @@
         </Border>
       </TabItem>
 
+      <TabItem Header="Self-Test">
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <DockPanel Margin="0,0,0,8">
+              <Button DockPanel.Dock="Right" Content="Run Protection Self-Test" Command="{Binding RunProtectionSelfTestCommand}" IsEnabled="{Binding IsSelfTestRunning, Converter={StaticResource InverseBool}}" Style="{StaticResource GreenBtn}" />
+              <StackPanel>
+                <TextBlock Text="Built-In Protection Self-Test" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" />
+                <TextBlock Text="{Binding SelfTestSummaryText}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+              </StackPanel>
+            </DockPanel>
+            <TextBlock Style="{StaticResource Muted}" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,6"
+                       Text="Runs live checks against AIShieldService, ClamAV, CVD integrity, harmless EICAR test signature, YARA UTF-16LE, Local AI, real-time monitoring, quarantine ACLs, event logging, notifications, Firewall, and SQLite DBs. Never fakes PASS results or disables Microsoft Defender." />
+            <DataGrid ItemsSource="{Binding SelfTestItems}" MaxHeight="260">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Component" Binding="{Binding Component}" Width="195" />
+                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="95" />
+                <DataGridTextColumn Header="ms" Binding="{Binding DurationMs}" Width="55" />
+                <DataGridTextColumn Header="Details" Binding="{Binding Details}" Width="*" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </StackPanel>
+        </Border>
+      </TabItem>
+
       <TabItem Header="AI Detection">
         <Border Style="{StaticResource Card}">
           <StackPanel>

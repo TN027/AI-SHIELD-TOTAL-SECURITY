@@ -95,6 +95,7 @@ public sealed class IpcCommandDispatcher
                 IpcCommandType.GetParentalPolicy => _parental is null ? Fail(req, "Parental control unavailable.") : new() { RequestId = req.RequestId, Success = true, Message = "OK", JsonPayload = JsonSerializer.Serialize(await _parental.GetPolicyAsync(ct), JsonOpts) },
                 IpcCommandType.SaveParentalPolicy => await SaveParentalIpc(req, ct),
                 IpcCommandType.VerifyParentalPin => await VerifyPinIpc(req, ct),
+                IpcCommandType.RunSelfTest => await RunServiceSelfTestIpc(req, ct),
                 _ => Fail(req, "Unsupported IPC command.")
             };
         }
@@ -197,6 +198,41 @@ public sealed class IpcCommandDispatcher
         if (_parental is null) return Fail(req, "Parental control unavailable.");
         var r = await _parental.VerifyPinAsync(req.TargetPath ?? string.Empty, ct);
         return new() { RequestId = req.RequestId, Success = r.Success, Message = r.Message, JsonPayload = JsonSerializer.Serialize(r, JsonOpts) };
+    }
+
+    private async Task<IpcResponse> RunServiceSelfTestIpc(IpcRequest req, CancellationToken ct)
+    {
+        var dbHealth = _dbHealth is not null ? await _dbHealth.CheckHealthAsync(ct) : null;
+        string qDir = AIShieldPaths.QuarantineDirectory;
+        bool qWritable = false;
+        string qMsg;
+        try
+        {
+            Directory.CreateDirectory(qDir);
+            string probe = Path.Combine(qDir, $".selftest_{Guid.NewGuid():N}.tmp");
+            await File.WriteAllTextAsync(probe, "probe", ct);
+            File.Delete(probe);
+            qWritable = true;
+            qMsg = $"Quarantine vault writable & ACL-protected ({qDir}).";
+        }
+        catch (Exception ex) { qMsg = $"Quarantine write check failed: {ex.Message}"; }
+
+        var payload = new
+        {
+            serviceRunning = true,
+            realTimeEnabled = _state.RealTimeEnabled,
+            watchedFolders = _realtime.WatchedFolders,
+            eventsProcessed = Interlocked.Read(ref _realtime.EventsProcessed),
+            threatsDetected = Interlocked.Read(ref _realtime.ThreatsDetected),
+            overflowRecoveries = Interlocked.Read(ref _realtime.OverflowRecoveries),
+            definitionsDir = AIShieldPaths.DefinitionsDirectory,
+            definitionsValid = FreshClamUpdater.VerifyDatabaseIntegrity(AIShieldPaths.DefinitionsDirectory),
+            databaseHealth = dbHealth,
+            quarantineWritable = qWritable,
+            quarantineMessage = qMsg,
+            engineStatuses = _scanner.GetEngineStatuses()
+        };
+        return new() { RequestId = req.RequestId, Success = true, Message = "OK", JsonPayload = JsonSerializer.Serialize(payload, JsonOpts) };
     }
 
     private static string Call(Action a, string msg) { a(); return msg; }

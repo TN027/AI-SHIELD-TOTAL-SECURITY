@@ -21,20 +21,70 @@ public sealed class AIShieldStorageOptions
     public string VaultDirectory => Path.Combine(DataRoot, "Config");
     public string ReportsDirectory => Path.Combine(DataRoot, "Reports");
 
-    public string EffectiveDefinitionsReadDirectory =>
-        !string.IsNullOrWhiteSpace(SharedReadRoot) && Directory.Exists(Path.Combine(SharedReadRoot, "Definitions"))
-            ? Path.Combine(SharedReadRoot, "Definitions")
-            : DefinitionsDirectory;
+    /// <summary>
+    /// Prefers SharedReadRoot\Definitions ONLY when it actually contains ClamAV signature files (.cvd/.cld).
+    /// Prevents an empty ProgramData\AIShield\Definitions folder (e.g. containing only parental_browser_rules.json)
+    /// from shadowing valid definitions downloaded into %LocalAppData%\AIShield\Definitions.
+    /// </summary>
+    public string EffectiveDefinitionsReadDirectory
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(SharedReadRoot))
+            {
+                string shared = Path.Combine(SharedReadRoot, "Definitions");
+                if (HasAnyMatchingFile(shared, "*.cvd", "*.cld")) return shared;
+            }
+            if (HasAnyMatchingFile(DefinitionsDirectory, "*.cvd", "*.cld")) return DefinitionsDirectory;
+            if (!string.IsNullOrWhiteSpace(SharedReadRoot))
+            {
+                string shared = Path.Combine(SharedReadRoot, "Definitions");
+                if (Directory.Exists(shared)) return shared;
+            }
+            return DefinitionsDirectory;
+        }
+    }
 
-    public string EffectiveRulesReadDirectory =>
-        !string.IsNullOrWhiteSpace(SharedReadRoot) && Directory.Exists(Path.Combine(SharedReadRoot, "Rules"))
-            ? Path.Combine(SharedReadRoot, "Rules")
-            : RulesDirectory;
+    public string EffectiveRulesReadDirectory
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(SharedReadRoot))
+            {
+                string shared = Path.Combine(SharedReadRoot, "Rules");
+                if (HasAnyMatchingFile(shared, "*.yar", "*.yara")) return shared;
+            }
+            if (HasAnyMatchingFile(RulesDirectory, "*.yar", "*.yara")) return RulesDirectory;
+            return AIShieldPaths.BundledRulesDirectory;
+        }
+    }
 
-    public string EffectiveModelsReadDirectory =>
-        !string.IsNullOrWhiteSpace(SharedReadRoot) && Directory.Exists(Path.Combine(SharedReadRoot, "Models"))
-            ? Path.Combine(SharedReadRoot, "Models")
-            : ModelsDirectory;
+    public string EffectiveModelsReadDirectory
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(SharedReadRoot))
+            {
+                string shared = Path.Combine(SharedReadRoot, "Models");
+                if (HasAnyMatchingFile(shared, "*.manifest.json")) return shared;
+            }
+            if (HasAnyMatchingFile(ModelsDirectory, "*.manifest.json")) return ModelsDirectory;
+            if (HasAnyMatchingFile(AIShieldPaths.BundledModelsDirectory, "*.manifest.json")) return AIShieldPaths.BundledModelsDirectory;
+            return ModelsDirectory;
+        }
+    }
 
     public bool UseMachineDpapiScope { get; set; }
+
+    private static bool HasAnyMatchingFile(string directory, params string[] patterns)
+    {
+        if (!Directory.Exists(directory)) return false;
+        try
+        {
+            foreach (string pat in patterns)
+                if (Directory.EnumerateFiles(directory, pat).Any()) return true;
+        }
+        catch { }
+        return false;
+    }
 }

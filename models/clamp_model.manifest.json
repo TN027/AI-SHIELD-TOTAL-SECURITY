@@ -1,0 +1,23 @@
+{
+  "modelName": "AIShield-ClaMP-MLNet-SDCA",
+  "version": "1.2.0",
+  "format": "MLNetZip",
+  "modelFileName": "aishield_clamp_mlnet.zip",
+  "expectedSha256": "60712b41af624a50e066048784c40bdab6fd8c8ceae5d48b0748874a36f68beb",
+  "license": "CC-BY-4.0 (dataset ClaMP) / MIT (model weights \u0026 code)",
+  "provenance": "Trained locally via Microsoft.ML 4.0.2 SdcaLogisticRegression on ClaMP_Integrated-5184.csv (Ajit Kumar, K.S. Kuppusamy, G. Aghila, CC BY 4.0) using 21 architecture-invariant PE features.",
+  "featureCount": 21,
+  "suspiciousThreshold": 0.65,
+  "likelyMaliciousThreshold": 0.85,
+  "trainingDatasetDescription": "ClaMP_Integrated-5184.csv (5,210 real Windows PE samples: 2,722 malware \u002B 2,488 benign, stratified 80/20 split, seed 42)",
+  "reportedAccuracy": 0.9511,
+  "reportedPrecision": 0.9475,
+  "reportedRecall": 0.9596,
+  "reportedF1": 0.9535,
+  "reportedAuc": 0.9836,
+  "reportedFalsePositiveRate": 0.0582,
+  "reportedFalsePositiveRateAtSuspicious": 0.0261,
+  "reportedWin11BenignProbe": "0/55 flagged \u003E=0.65 (0/55 \u003E=0.85)",
+  "avgInferenceMsPerFile": 16,
+  "createdAtUtc": "2026-12-27T14:21:26.3987834+00:00"
+}

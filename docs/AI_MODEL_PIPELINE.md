@@ -1,55 +1,37 @@
-﻿# AI Model Pipeline & Validation
+﻿# AI Model Pipeline & Validation (v1.2.0)
 
-AI Shield Total Security does **not** bundle an unverified or unknown-provenance malware model and makes **zero** cloud AI API calls. When no validated ONNX model exists at `%ProgramData%\AIShieldTotalSecurity\models\model.manifest.json`, the application honestly displays:
+AI Shield Total Security runs **100% locally** on CPU with zero external AI APIs, zero GPU requirement, and zero telemetry. It never auto-deletes a file solely on an AI prediction.
 
-> **AI Protection Unavailable (using transparent local static PE heuristics only)**
+## Bundled Validated Local Model: `AIShield-ClaMP-MLNet-SDCA` (v1.2.0)
 
-## Verified Third-Party ONNX Model Evaluation (Honest Blocker)
+- **Format:** ML.NET `.zip` (`models/aishield_clamp_mlnet.zip`, `5,278` bytes) loaded via `Microsoft.ML` `4.0.2`.
+- **SHA-256:** `60712b41af624a50e066048784c40bdab6fd8c8ceae5d48b0748874a36f68beb` (verified before every load; tampered files are rejected).
+- **Dataset:** `ClaMP_Integrated-5184.csv` — **5,210 real Windows PE samples** (`2,722` malware + `2,488` benign), peer-reviewed open benchmark by **Ajit Kumar, K.S. Kuppusamy, and G. Aghila** (**CC BY 4.0**). Source: `https://github.com/urwithajit9/ClaMP`.
+- **Trainer:** `Microsoft.ML.Trainers.SdcaLogisticRegression` with MinMax normalization, stratified 80/20 split (`seed = 42`), **zero live malware execution**.
+- **21 Architecture- & Version-Invariant Features** (exact parity with `ClaMP` `integrated_features_extraction.py` via `PeNet 5.0.0`, excluding temporal/PE32-only fields such as `CreationYear < 2016`, `BaseOfData`, `MajorLinkerVersion`, `MajorOperatingSystemVersion`, `Machine`):
+  `NumberOfSections`, `SectionAlignmentOk`, `FileAlignmentOk`, `SizeOfImageOk`, `SizeOfHeadersOk`, `HasCheckSum`, `Subsystem`, `RelocsStripped`, `DebugStripped`, `IsDll`, `DynamicBase`, `NxCompat`, `NoSeh`, `TerminalServerAware`, `SusSections`, `NonSusSections`, `E_text`, `E_data`, `LogFileSize`, `E_file`, `HasFileInfo`.
 
-An open-source Apache-2.0 pre-trained PE malware ONNX model (`cycloevan/ember-model` on Hugging Face) was reviewed. It expects a **2,568-element EMBER2024 feature vector** produced by the Python `thrember`/LIEF extractor — **not** the 21-element C# `StaticFileFeatures` vector implemented in this solution. Bundling it without an exact 2,568-feature extractor parity implementation would produce meaningless predictions. Per strict integrity rules, it is **not bundled**, and AI Detection remains honestly reported as **Unavailable** until a feature-compatible validated model is provided or trained.
+### Measured Evaluation Metrics
 
-## Feature Vector (21 Numeric Features)
+| Metric | Value (Stratified Holdout, `n = 1,043`: 545 malware / 498 benign) |
+|---|---|
+| Accuracy (`@0.50`) | **95.11%** (`TP=523, TN=469, FP=29, FN=22`) |
+| Precision (`@0.50`) | **94.75%** |
+| Recall / Detection Rate (`@0.50`) | **95.96%** |
+| F1 Score (`@0.50`) | **95.35%** |
+| ROC AUC | **0.984** |
+| Holdout FPR (`@0.50`) | **5.82%** |
+| Detection Rate / FPR at Suspicious threshold (`0.65`) | **91.74% / 2.61%** |
+| Detection Rate / FPR at Likely Malicious threshold (`0.85`) | **75.96% / 1.41%** |
+| Real Windows 11 Benign EXE Probe (`55` System32 + app binaries) | **0 / 55 flagged** (`maxProb = 0.280`) |
+| Avg End-to-End Inference Speed (incl. `PeNet` + entropy) | **16.00 ms / file** |
+| RAM Delta (trainer + loaded model) | **~1.41 MB** |
 
-Produced deterministically by `StaticFeatureExtractor.Extract(filePath).ToNumericVector()`:
-1. `LogFileSize` (`log10(max(bytes, 1))`)
-2. `IsPortableExecutable` (0/1)
-3. `Is64Bit` (0/1)
-4. `IsDll` (0/1)
-5. `IsSigned` (0/1)
-6. `IsSignatureValid` (0/1)
-7. `FileEntropy` (0..8)
-8. `MaxSectionEntropy` (0..8)
-9. `SectionCount`
-10. `ExecutableWritableSectionCount`
-11. `SuspiciousSectionNameCount`
-12. `ImportedFunctionCount`
-13. `ImportedDllCount`
-14. `SuspiciousImportCount`
-15. `HasDoubleExtension` (0/1)
-16. `IsInHighRiskLocation` (0/1)
-17. `HasOverlayData` (0/1)
-18. `LogOverlaySize`
-19. `VirtualToRawSizeRatio`
-20. `HasVersionInfo` (0/1)
-21. `HasSuspiciousTimestamp` (0/1)
+### Known Limitations
+- `ClaMP` was compiled primarily from 1992–2012 PE32 executables; modern packed or signed 64-bit malware families may exhibit different header profiles.
+- Validly Authenticode-signed executables apply conservative score damping (`×0.5` when `< 0.92`) to reduce false alarms, and **AI results are advisory only** — confirmed remediation relies on ClamAV, YARA, local SHA-256 signatures, or Microsoft Defender.
+- `cycloevan/ember-model` (2,568-feature EMBER2024 ONNX model) remains unbundled because it requires Python `thrember`/LIEF feature parity.
 
-## Training Using ML.NET (No Live Malware Execution)
+## Custom ONNX Models
 
-Use a legally obtained **static feature CSV** (column 0 = boolean `Label`, columns 1–21 = features above; e.g., features derived offline in an isolated research environment or lawful academic tabular datasets such as EMBER/BODMAS tabular features):
-
-```csharp
-var pipeline = new AIShield.AI.ModelTrainingPipeline();
-var eval = pipeline.TrainFromFeatureCsv(
-    csvPath: "features.csv",
-    outputDirectory: "trained_model",
-    datasetDescription: "Documented lawful static feature dataset",
-    license: "MIT");
-```
-
-This outputs:
-- `aishield_mlnet_model.zip`
-- `aishield_mlnet_model.manifest.json` (SHA-256, accuracy, precision, recall, F1, AUC, false-positive rate)
-
-## Deploying a Validated Local ONNX Model
-
-Export your trained classifier to ONNX expecting float32 input `[1, 21]` and probability output `[1, 2]`, then place both `<model>.onnx` and `model.manifest.json` into `%ProgramData%\AIShieldTotalSecurity\models\` with matching `expectedSha256`, `license`, `provenance`, and `featureCount: 21`. Click **Reload Model** in Protection → AI Threat Detection.
+If you deploy a feature-compatible `[1, 21]` float32 ONNX model + `model.manifest.json` into `%ProgramData%\AIShield\Models\`, `OnnxThreatAnalyzer` prioritizes it over the bundled ML.NET model after verifying its SHA-256 hash.
